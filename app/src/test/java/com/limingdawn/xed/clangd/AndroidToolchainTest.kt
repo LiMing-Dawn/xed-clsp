@@ -6,32 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidToolchainTest {
-    @Test fun explicitSysrootIsUsedOnlyForAndroidMk() {
+    @Test fun findsCustomNdkAndUsesMatchingCompilerAndSysroot() {
         val root = kotlin.io.path.createTempDirectory().toFile()
         try {
-            val home = File(root, "home").apply { mkdirs() }
-            val project = File(root, "project").apply { mkdirs() }
-            val jni = File(project, "jni").apply { mkdirs() }
-            val source = File(jni, "sample.cpp")
-            val sysroot = File(home, "ndk/sysroot")
-            for (name in listOf("android/native_window_jni.h", "vulkan/vulkan.h", "stdint.h", "c++/v1/string")) {
-                File(sysroot, "usr/include/$name").apply { parentFile!!.mkdirs(); writeText("") }
+            val prebuilt = File(root, "toolchains/llvm/prebuilt/linux-arm64")
+            for (name in listOf("bin/clangd", "bin/clang", "bin/clang++", "sysroot/usr/include/android/native_window_jni.h",
+                "sysroot/usr/include/vulkan/vulkan.h", "sysroot/usr/include/stdint.h", "sysroot/usr/include/c++/v1/string")) {
+                File(prebuilt, name).apply { parentFile!!.mkdirs(); writeText("") }
             }
-            File(sysroot, "usr/include/aarch64-linux-android").mkdirs()
-            File(home, ".lsp/limingdawn-clangd/android-toolchain.properties").apply {
-                parentFile!!.mkdirs()
-                writeText("target=aarch64-linux-android24\nsysroot=/home/ndk/sysroot\n")
-            }
-            val logs = mutableListOf<String>()
-            val toolchain = AndroidToolchain(home)
-            assertTrue(toolchain.flags(source, project, false) { logs.add(it) }.isEmpty())
-            File(jni, "Android.mk").writeText("")
-            assertEquals(listOf("--target=aarch64-linux-android24", "--sysroot=${sysroot.canonicalPath}", "-stdlib=libc++"),
-                toolchain.flags(source, project, false) { logs.add(it) })
-            assertEquals(2, toolchain.flags(source, project, true) {}.size)
-            File(sysroot, "usr/include/vulkan/vulkan.h").delete()
-            assertTrue(toolchain.flags(source, project, false) { logs.add(it) }.isEmpty())
-            assertTrue(logs.any { it.contains("configuration error") })
+            File(prebuilt, "sysroot/usr/include/aarch64-linux-android").mkdirs()
+            val ndk = AndroidToolchain(root, "aarch64-linux-android24", false)
+            assertEquals(File(prebuilt, "bin/clang++").canonicalPath, ndk.compiler(false))
+            assertTrue(ndk.flags(false).contains("-stdlib=libc++"))
+            assertTrue(ndk.flags(false).contains("--sysroot=${File(prebuilt, "sysroot").canonicalPath}"))
+            assertEquals(2, ndk.flags(true).size)
+            assertTrue(ndk.command(root, root, listOf("--version")).contains(ndk.clangd.path))
         } finally { root.deleteRecursively() }
     }
 }

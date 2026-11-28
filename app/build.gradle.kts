@@ -7,6 +7,7 @@ import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -16,9 +17,10 @@ android {
         applicationId = "com.limingdawn.xed.clangd"
         minSdk = 26
         targetSdk = 37
-        versionCode = 13
-        versionName = "1.4.6"
+        versionCode = 14
+        versionName = "1.5.0"
     }
+    buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -92,6 +94,12 @@ dependencies {
     compileOnly(libs.androidx.annotation)
     compileOnly(libs.lsp4j)
     compileOnly(libs.gson)
+    compileOnly(platform(libs.androidx.compose.bom))
+    compileOnly(libs.androidx.compose.runtime)
+    compileOnly(libs.androidx.compose.ui)
+    compileOnly(libs.androidx.compose.material3)
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("org.tukaani:xz:1.10")
     testImplementation(libs.gson)
     testImplementation("junit:junit:4.13.2")
 }

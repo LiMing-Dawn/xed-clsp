@@ -99,8 +99,8 @@ internal class CompileCommandStream(
         val language = doc.get("languageId")?.asString.orEmpty()
         val isC = file.extension == "c" || (file.extension == "h" && language == "c")
         val flags = BuildIncludes.flags(parent, projectRoot, isC) +
-            androidToolchain?.flags(file, projectRoot, isC, log).orEmpty()
-        val compiler = if (isC) "clang" else "clang++"
+            androidToolchain?.flags(isC).orEmpty()
+        val compiler = androidToolchain?.compiler(isC) ?: if (isC) "clang" else "clang++"
         val command = listOf(compiler) + flags + listOf("-c", file.path)
         if (sentCommands[file.path] == command) return null
         sentCommands[file.path] = command

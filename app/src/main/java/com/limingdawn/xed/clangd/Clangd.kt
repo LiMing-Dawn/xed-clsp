@@ -1,10 +1,13 @@
 package com.limingdawn.xed.clangd
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import com.rk.extension.ExtensionAPI
 import com.rk.extension.ExtensionContext
 import com.rk.file.BuiltinFileType
-import com.rk.file.persistentTempDir
+import com.rk.file.sandboxHomeDir
 import com.rk.lsp.LspRegistry
 import java.io.File
 
@@ -12,18 +15,24 @@ import java.io.File
 @Suppress("unused")
 class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
     private var clangdServer: ClangdServer? = null
+    private val store by lazy {
+        NdkStore(File(sandboxHomeDir(context.appContext), ".lsp/limingdawn-clangd"),
+            File(context.appContext.cacheDir, "limingdawn-clangd").apply { mkdirs() })
+    }
 
     override fun onLoad() {
         if (clangdServer != null) return
-        val script = File(persistentTempDir(context.appContext), "limingdawn-xed-clangd-lsp.sh")
-        context.assets.open("limingdawn-xed-clangd-lsp.sh").use { input ->
-            script.outputStream().use { output -> input.copyTo(output) }
-        }
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)
             .map { it.lowercase() }.distinct()
-        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, script)
+        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, store)
         LspRegistry.registerServer(server)
         clangdServer = server
+    }
+
+    @Composable override fun SettingsContent() {
+        Button(onClick = { context.currentActivity?.let { NdkSetup.show(it, store) } }) {
+            Text("NDK toolchain")
+        }
     }
 
     override fun onDispose() {

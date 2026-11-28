@@ -4,7 +4,7 @@ import com.rk.lsp.BaseLspConnectionProvider
 import com.rk.lsp.LspLogEntry
 import com.rk.lsp.LspServerInstance
 import com.rk.lsp.MessageSource
-import com.rk.lsp.ProcessConnection
+import com.rk.lsp.AndroidProcessConnection
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -15,7 +15,7 @@ internal class ProjectConnection(
     instance: LspServerInstance,
     private val androidToolchain: AndroidToolchain,
 ) : BaseLspConnectionProvider(instance) {
-    private val delegate = ProcessConnection(command, instance)
+    private val delegate = AndroidProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
     private var configuredOutput: OutputStream? = null
     private var observedInput: InputStream? = null
@@ -28,6 +28,7 @@ internal class ProjectConnection(
     override fun start() {
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.0] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         delegate.start()
         observedInput = DiagnosticStream(delegate.inputStream) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))

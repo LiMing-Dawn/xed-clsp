@@ -1,3 +1,10 @@
+# 1.5.0
+
+- Replace Ubuntu apt-based runtime with selected native Android NDK clangd, compiler and sysroot.
+- Add existing-path and online version selection, verified download/extraction and native execution probe.
+- Add extension settings entry for switching NDKs; preserve previously selected toolchain on failure.
+- Retain LSP-only compile arguments, diagnostics and performance options.
+
 # 1.4.6
 
 - Add explicit Android NDK platform profile for ndk-build projects, validating real sysroot and architecture headers before adding target and libc++ flags.
