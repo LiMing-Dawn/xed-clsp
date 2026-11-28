@@ -1,0 +1,62 @@
+name: Build Xed clangd extension
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '25 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: clangd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK
+        run: sdkmanager "platforms;android-37"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Validate shell scripts
+        run: |
+          bash -n app/src/main/assets/clangd-lsp.sh
+          sh -n compileDebug
+          sh -n compileRelease
+      - name: Build extension
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:buildExtension${{ matrix.variant }} --stacktrace
+      - name: Validate extension archive
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, zipfile
+          variant = "${{ matrix.variant }}".lower()
+          files = list(pathlib.Path("output", variant).glob("*.xed"))
+          assert len(files) == 1, files
+          with zipfile.ZipFile(files[0]) as archive:
+              assert archive.testzip() is None
+              assert {"extension.apk", "manifest.json", "icon.png"}.issubset(archive.namelist())
+              manifest = json.loads(archive.read("manifest.json"))
+              assert manifest["mainClass"] == "com.pnthr.clangd.Clangd"
+              assert manifest["id"] == "com.pnthr.clangd"
+              assert archive.read("extension.apk").startswith(b"PK")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xed-clangd-${{ matrix.variant }}
+          path: output/**/*.xed
+          if-no-files-found: error
