@@ -12,11 +12,12 @@ internal object NdkSetup {
     private val busy = AtomicBoolean(false)
 
     fun show(activity: Activity, store: NdkStore) {
+        if (!alive(activity)) return
+        if (busy.get()) { message(activity, "Busy", "Another NDK operation is running."); return }
         val current = store.selected()
         AlertDialog.Builder(activity)
-            .setTitle("NDK toolchain / NDK 工具链")
-            .setMessage(current?.let { "${it.root.path}\n${it.target}" } ?: "Select an existing NDK or download one from HomuHomu833/android-ndk-custom.")
-            .setItems(arrayOf("Use existing NDK / 使用已有 NDK", "Download NDK / 下载 NDK", "Clean NDK / 清理 NDK")) { _, which ->
+            .setTitle(if (current == null) "Install NDK / 安装 NDK" else "NDK toolchain / NDK 工具链")
+            .setItems((if (current == null) arrayOf("Use existing NDK / 使用已有 NDK", "Install online / 在线安装 NDK") else arrayOf("Use existing NDK / 使用已有 NDK", "Install online / 在线安装 NDK", "Clean NDK / 清理 NDK"))) { _, which ->
                 when (which) {
                     0 -> existing(activity, store)
                     1 -> online(activity, store)
@@ -70,7 +71,7 @@ internal object NdkSetup {
             }.show()
     }
 
-    fun online(activity: Activity, store: NdkStore) {
+    private fun online(activity: Activity, store: NdkStore) {
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             AlertDialog.Builder(activity).setTitle("NDK / 工具链")
                 .setMessage("Online installation currently supports Android ARM64 hosts only.")
@@ -78,7 +79,7 @@ internal object NdkSetup {
                 .setNegativeButton("Cancel", null).show()
             return
         }
-        task(activity, "Loading NDK versions…", { _ -> runCatching { NdkDownload.releases() } }) { result ->
+        task(activity, "Loading NDK versions…", { _ -> runCatching { NdkDownload.releases() } }, cancellable = true) { result ->
             val releases = result.getOrElse {
                 AlertDialog.Builder(activity).setTitle("Unable to load NDK versions")
                     .setMessage(it.message ?: "Network error")
@@ -125,33 +126,76 @@ internal object NdkSetup {
                     message(activity, "Invalid target", "Enter an ABI and API level, e.g. aarch64-linux-android24")
                     return@setPositiveButton
                 }
-                task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }) { selected ->
+                task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }, cancellable = true) { selected ->
                     message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nClose and reopen Xed to use the new toolchain.")
                 }
             }.show()
     }
 
+    private fun alive(activity: Activity) = !activity.isFinishing && !activity.isDestroyed
+
     private fun message(activity: Activity, title: String, text: String) {
-        if (!activity.isFinishing && !activity.isDestroyed)
+        if (alive(activity)) runCatching {
             AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
+        }.onFailure { android.util.Log.w("XedClangd", "Cannot show NDK message", it) }
     }
 
-    private fun <T> task(activity: Activity, title: String, action: ((String) -> Unit) -> T, complete: (T) -> Unit) {
+    private fun <T> task(activity: Activity, title: String, action: ((String) -> Unit) -> T,
+                         cancellable: Boolean = false, complete: (T) -> Unit) {
+        if (!alive(activity)) return
         if (!busy.compareAndSet(false, true)) { message(activity, "Busy", "Another NDK operation is running."); return }
+        val cancelled = AtomicBoolean(false)
         val status = TextView(activity).apply { text = title; setPadding(40, 32, 40, 32) }
-        val dialog = AlertDialog.Builder(activity).setTitle("NDK toolchain").setView(status).setCancelable(false).create()
-        dialog.show()
-        Thread {
-            val result = runCatching { action { progress -> activity.runOnUiThread {
-                if (!activity.isDestroyed) status.text = progress
-            } } }
+        val builder = AlertDialog.Builder(activity).setTitle("NDK toolchain").setView(status).setCancelable(false)
+        if (cancellable) builder.setNegativeButton("Cancel / 取消", null)
+        val dialog = builder.create()
+        val worker = Thread {
+            val result = runCatching { action { progress ->
+                if (!cancelled.get() && alive(activity)) activity.runOnUiThread {
+                    if (!cancelled.get() && alive(activity) && dialog.isShowing) status.text = progress
+                }
+            } }
             busy.set(false)
             activity.runOnUiThread {
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    dialog.dismiss()
-                    result.fold(complete) { message(activity, "NDK setup failed", it.message ?: it.javaClass.simpleName) }
-                }
+                if (alive(activity)) runCatching {
+                    if (dialog.isShowing) dialog.dismiss()
+                    if (!cancelled.get()) result.fold(complete) {
+                        message(activity, "NDK setup failed", it.message ?: it.javaClass.simpleName)
+                    }
+                }.onFailure { android.util.Log.e("XedClangd", "NDK UI completion failed", it) }
             }
-        }.start()
+        }.apply { name = "xed-ndk-operation" }
+        // Destroying the activity cancels cancellable work and prevents stale dialogs.
+        val lifecycle = object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, state: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, state: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {
+                if (a !== activity) return
+                cancelled.set(true)
+                if (cancellable) worker.interrupt()
+                activity.application.unregisterActivityLifecycleCallbacks(this)
+            }
+        }
+        try {
+            dialog.show()
+            activity.application.registerActivityLifecycleCallbacks(lifecycle)
+            dialog.setOnDismissListener { activity.application.unregisterActivityLifecycleCallbacks(lifecycle) }
+            if (cancellable) dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                cancelled.set(true)
+                worker.interrupt()
+                status.text = "Cancelling… / 正在取消"
+                it.isEnabled = false
+            }
+            worker.start()
+        } catch (e: Exception) {
+            busy.set(false)
+            activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
+            runCatching { dialog.dismiss() }
+            message(activity, "NDK setup failed", e.message ?: e.javaClass.simpleName)
+        }
     }
 }

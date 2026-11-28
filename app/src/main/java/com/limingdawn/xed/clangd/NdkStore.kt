@@ -11,8 +11,21 @@ import java.util.concurrent.TimeUnit
 internal class NdkStore(val home: File, val cache: File) {
     private val selection = File(home, "selection.properties")
     val managed = File(home, "ndk")
+    internal val installLock = Any()
+    private val partials = File(home, "download-parts-v1")
+
+    internal fun partialDirectory(hash: String): File {
+        require(hash.matches(Regex("[0-9a-fA-F]{64}")))
+        partials.mkdirs()
+        require(!Files.isSymbolicLink(partials.toPath()) && partials.canonicalFile.parentFile == home.canonicalFile)
+        return File(partials, hash.lowercase()).apply {
+            mkdirs()
+            require(!Files.isSymbolicLink(toPath()) && canonicalFile.parentFile == partials.canonicalFile)
+            require(listFiles().orEmpty().none { Files.isSymbolicLink(it.toPath()) || !it.isFile })
+        }
+    }
     private val connections = linkedMapOf<Any, () -> Unit>()
-    private var retired = false
+    @Volatile private var retired = false
 
     private val versionDirectory = Regex("android-ndk-r[0-9]+[a-z]?")
     private val marker = ".limingdawn-clangd-online-install"
@@ -59,7 +72,7 @@ internal class NdkStore(val home: File, val cache: File) {
         }
     }
 
-    @Synchronized fun clean(uninstallExtension: Boolean = false): Int {
+    fun clean(uninstallExtension: Boolean = false): Int = synchronized(installLock) { synchronized(this) {
         if (uninstallExtension) retired = true
         connections.values.toList().forEach { it() }
         connections.clear()
@@ -67,8 +80,9 @@ internal class NdkStore(val home: File, val cache: File) {
         val installations = ownedInstallations()
         installations.forEach { if (ownedDirectory(it)) deleteTree(it) }
         // Keep unmanaged directories and external toolchains untouched.
-        return installations.size
-    }
+        if (!Files.isSymbolicLink(partials.toPath()) && partials.canonicalFile.parentFile == home.canonicalFile) deleteTree(partials)
+        installations.size
+    } }
 
     fun selected(): AndroidToolchain? = runCatching {
         val p = Properties().apply { selection.inputStream().use { load(it) } }

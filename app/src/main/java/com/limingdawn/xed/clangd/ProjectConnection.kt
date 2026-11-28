@@ -18,8 +18,8 @@ internal class ProjectConnection(
 ) : BaseLspConnectionProvider(instance) {
     private val delegate = AndroidProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
-    private var configuredOutput: OutputStream? = null
-    private var observedInput: InputStream? = null
+    @Volatile private var configuredOutput: OutputStream? = null
+    @Volatile private var observedInput: InputStream? = null
 
     override val inputStream: InputStream get() = observedInput ?: error("Process not running")
     override val outputStream: OutputStream
@@ -29,7 +29,7 @@ internal class ProjectConnection(
     override fun start() = synchronized(store) {
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.2] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.3] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         val selected = store.selected()
         check(selected != null && selected.root == androidToolchain.root &&
             selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker) {
@@ -45,7 +45,7 @@ internal class ProjectConnection(
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
         } catch (e: Throwable) {
-            close()
+            runCatching { close() }.onFailure { e.addSuppressed(it) }
             throw e
         }
         Unit

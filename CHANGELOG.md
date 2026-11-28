@@ -1,3 +1,10 @@
+# 1.5.3
+
+- Restore two-way install entry; fetch versions only for online installation.
+- Add bounded parallel HTTP transfers, resume, retry, single-stream fallback and progress speed.
+- Separate installation locking from LSP state, bound extraction memory, cancel safely on activity destruction.
+- Clean partial downloads with managed NDK cleanup.
+
 # 1.5.2
 
 - Open the NDK version picker directly from Install, with a custom path alternative.
