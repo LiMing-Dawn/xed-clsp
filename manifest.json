@@ -15,7 +15,6 @@
     "lsp"
   ],
   "minAppVersion": 114,
-  "maxAppVersion": null,
   "repository": "https://github.com/LiMing-Dawn/xed-clsp",
   "$schema": "https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json",
   "type": "extension",

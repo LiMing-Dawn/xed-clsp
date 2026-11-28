@@ -21,6 +21,22 @@ jobs:
         variant: [Debug, Release]
     steps:
       - uses: actions/checkout@v6
+      - name: Validate manifest against official Xed schema
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clsp-schema-venv"
+          "$RUNNER_TEMP/clsp-schema-venv/bin/pip" install 'jsonschema==4.25.1'
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json -o "$RUNNER_TEMP/xed-extension-schema.json"
+          "$RUNNER_TEMP/clsp-schema-venv/bin/python" - <<'PY'
+          import json, os, pathlib
+          from jsonschema import Draft202012Validator, FormatChecker
+          manifest = json.loads(pathlib.Path("manifest.json").read_text())
+          official = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "xed-extension-schema.json").read_text())
+          local = json.loads(pathlib.Path("schema/schema.json").read_text())
+          for schema in (official, local):
+              Draft202012Validator.check_schema(schema)
+              Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
+          print("Manifest validated against upstream and local Xed schemas")
+          PY
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
