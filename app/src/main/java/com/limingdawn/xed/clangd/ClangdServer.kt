@@ -33,14 +33,7 @@ internal class ClangdServer(
     override suspend fun hasUpdate(context: Context): Boolean = false
     override fun install(activity: Activity) = NdkSetup.show(activity, store)
     override fun update(activity: Activity) = NdkSetup.show(activity, store)
-    override fun uninstall(activity: Activity) {
-        android.app.AlertDialog.Builder(activity)
-            .setTitle("Disconnect NDK?")
-            .setMessage("Only the selected toolchain setting is removed. NDK files are retained.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Disconnect") { _, _ -> store.clear() }
-            .show()
-    }
+    override fun uninstall(activity: Activity) = NdkSetup.clean(activity, store)
 
     override fun getConnectionConfig(): LspConnectionConfig =
         LspConnectionConfig.Custom(ConnectionProviderFactory { instance ->
@@ -57,6 +50,6 @@ internal class ClangdServer(
             ProjectConnection(ndk.command(store.home, store.cache, listOf(
                 "--compile_args_from=lsp", "--background-index", "--background-index-priority=background",
                 "-j=$count", "--pch-storage=$pch", "--completion-parse=auto", "--enable-config", "--fallback-style=LLVM",
-            )), instance, ndk)
+            )), instance, ndk, store)
         })
 }

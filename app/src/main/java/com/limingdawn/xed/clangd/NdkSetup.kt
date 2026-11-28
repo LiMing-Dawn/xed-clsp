@@ -16,10 +16,27 @@ internal object NdkSetup {
         AlertDialog.Builder(activity)
             .setTitle("NDK toolchain / NDK 工具链")
             .setMessage(current?.let { "${it.root.path}\n${it.target}" } ?: "Select an existing NDK or download one from HomuHomu833/android-ndk-custom.")
-            .setItems(arrayOf("Use existing NDK / 使用已有 NDK", "Download NDK / 下载 NDK")) { _, which ->
-                if (which == 0) existing(activity, store) else online(activity, store)
+            .setItems(arrayOf("Use existing NDK / 使用已有 NDK", "Download NDK / 下载 NDK", "Clean NDK / 清理 NDK")) { _, which ->
+                when (which) {
+                    0 -> existing(activity, store)
+                    1 -> online(activity, store)
+                    else -> clean(activity, store)
+                }
             }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    fun clean(activity: Activity, store: NdkStore) {
+        if (busy.get()) { message(activity, "Busy", "Another NDK operation is running."); return }
+        val versions = store.ownedInstallations().joinToString("\n") { it.name }.ifEmpty { "(none)" }
+        AlertDialog.Builder(activity).setTitle("Clean NDK / 清理 NDK")
+            .setMessage("Disconnect the language server and delete NDKs installed online by this extension:\n$versions\n\nManually supplied NDKs and unmarked older folders will NOT be deleted. Close and reopen project files afterwards.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clean / 清理") { _, _ ->
+                task(activity, "Cleaning NDK…", { _ -> store.clean() }) { count ->
+                    message(activity, "Cleanup complete", "Removed $count online NDK installation(s). Existing external NDK files were retained.")
+                }
+            }.show()
     }
 
     private fun targetField(activity: Activity, store: NdkStore) =

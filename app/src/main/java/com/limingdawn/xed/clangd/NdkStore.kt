@@ -2,6 +2,8 @@ package com.limingdawn.xed.clangd
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.Comparator
 import java.nio.file.StandardCopyOption
 import java.util.Properties
 import java.util.concurrent.TimeUnit
@@ -9,6 +11,64 @@ import java.util.concurrent.TimeUnit
 internal class NdkStore(val home: File, val cache: File) {
     private val selection = File(home, "selection.properties")
     val managed = File(home, "ndk")
+    private val connections = linkedMapOf<Any, () -> Unit>()
+    private var retired = false
+
+    private val versionDirectory = Regex("android-ndk-r[0-9]+[a-z]?")
+    private val marker = ".limingdawn-clangd-online-install"
+    private fun markerText(name: String) = "xed-clangd-managed-v1:$name\n"
+
+    internal fun checkAvailable() { check(!retired) { "Extension has been uninstalled" } }
+
+    // Only called for freshly verified downloads before publishing their directory.
+    internal fun markOnline(staged: File, name: String) {
+        require(versionDirectory.matches(name) && staged.name == name)
+        val path = File(staged, marker).toPath()
+        Files.write(path, markerText(name).toByteArray(Charsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)
+    }
+
+    private fun ownedDirectory(file: File): Boolean = runCatching {
+        val path = file.toPath()
+        val root = managed.toPath()
+        val ownership = File(file, marker).toPath()
+        versionDirectory.matches(file.name) && file.parentFile == managed &&
+            Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) &&
+            managed.canonicalFile.parentFile == home.canonicalFile &&
+            Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) &&
+            file.canonicalFile.parentFile == managed.canonicalFile &&
+            Files.isRegularFile(ownership, LinkOption.NOFOLLOW_LINKS) &&
+            Files.size(ownership) <= 128 && File(file, marker).readText() == markerText(file.name)
+    }.getOrDefault(false)
+
+    @Synchronized fun ownedInstallations(): List<File> =
+        managed.listFiles().orEmpty().filter { ownedDirectory(it) }.sortedBy { it.name }
+
+    @Synchronized fun registerConnection(key: Any, close: () -> Unit) {
+        checkAvailable()
+        check(selected() != null) { "NDK has been disconnected" }
+        connections[key] = close
+    }
+
+    @Synchronized fun unregisterConnection(key: Any) { connections.remove(key) }
+
+    // Do not follow symlinks in an NDK (or in its archive staging directory).
+    internal fun deleteTree(file: File) {
+        if (!Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+        Files.walk(file.toPath()).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    @Synchronized fun clean(uninstallExtension: Boolean = false): Int {
+        if (uninstallExtension) retired = true
+        connections.values.toList().forEach { it() }
+        connections.clear()
+        Files.deleteIfExists(selection.toPath())
+        val installations = ownedInstallations()
+        installations.forEach { if (ownedDirectory(it)) deleteTree(it) }
+        // Keep unmanaged directories and external toolchains untouched.
+        return installations.size
+    }
 
     fun selected(): AndroidToolchain? = runCatching {
         val p = Properties().apply { selection.inputStream().use { load(it) } }
@@ -16,6 +76,7 @@ internal class NdkStore(val home: File, val cache: File) {
     }.getOrNull()
 
     @Synchronized fun select(path: File, target: String): AndroidToolchain {
+        checkAvailable()
         require(path.isAbsolute) { "Use an absolute NDK path" }
         home.mkdirs()
         cache.mkdirs()
@@ -54,8 +115,6 @@ internal class NdkStore(val home: File, val cache: File) {
             }
         } finally { output.delete() }
     }
-
-    @Synchronized fun clear() { selection.delete() }
 
     fun resolvePath(path: String): File {
         // Xed's /home and /root refer to the sandbox backing home, not Android's root.

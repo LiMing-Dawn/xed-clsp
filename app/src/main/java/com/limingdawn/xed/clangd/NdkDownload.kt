@@ -42,9 +42,11 @@ internal object NdkDownload {
         }.distinctBy { it.version }
     }
 
-    fun install(asset: NdkAsset, store: NdkStore, target: String, progress: (String) -> Unit): AndroidToolchain {
+    fun install(asset: NdkAsset, store: NdkStore, target: String, progress: (String) -> Unit): AndroidToolchain = synchronized(store) {
+        store.checkAvailable()
         require(releaseTag.matches(asset.tag) && assetName.matches(asset.name) && digest.matches(asset.sha256))
         val managed = store.managed.apply { mkdirs() }
+        require(!Files.isSymbolicLink(managed.toPath()) && managed.canonicalFile.parentFile == store.home.canonicalFile) { "Invalid managed NDK directory" }
         val destination = File(managed, "android-ndk-${asset.version}")
         if (destination.isDirectory) return store.select(destination, target)
         require(managed.usableSpace > asset.size + 1024L*1024*1024) { "Not enough storage; allow at least 1 GB plus the download size" }
@@ -82,6 +84,7 @@ internal object NdkDownload {
             val ndk = unpack.listFiles().orEmpty().singleOrNull { it.isDirectory && it.name == destination.name }
                 ?: error("Unexpected NDK archive layout")
             AndroidToolchain(ndk, target, false)
+            store.markOnline(ndk, destination.name)
             require(!destination.exists() && ndk.renameTo(destination)) { "Could not move extracted NDK into place" }
             try {
                 progress("Validating native clangd…")
@@ -90,7 +93,7 @@ internal object NdkDownload {
                 // Keep a verified download available for manual inspection/reselection.
                 throw e
             }
-        } finally { staging.deleteRecursively() }
+        } finally { store.deleteTree(staging) }
     }
 
     internal fun extract(archive: File, destination: File) {

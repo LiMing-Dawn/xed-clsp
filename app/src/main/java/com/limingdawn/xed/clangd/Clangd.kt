@@ -35,6 +35,12 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
         }
     }
 
+    // Xed invokes onDispose for both upgrades and shutdown; only a true
+    // uninstall may remove downloaded toolchains.
+    override fun onUninstalled() {
+        store.clean(uninstallExtension = true)
+    }
+
     override fun onDispose() {
         clangdServer?.let { LspRegistry.unregisterServer(it) }
         clangdServer = null

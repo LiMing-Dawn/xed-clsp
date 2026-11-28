@@ -1,3 +1,9 @@
+# 1.5.1
+
+- Track ownership of new verified online NDK installs.
+- Clean owned downloads when uninstalling the language server or extension; preserve user-supplied and unmarked legacy directories.
+- Add explicit cleanup action and symlink-safe removal regression tests.
+
 # 1.5.0
 
 - Replace Ubuntu apt-based runtime with selected native Android NDK clangd, compiler and sysroot.

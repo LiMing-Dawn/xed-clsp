@@ -23,8 +23,7 @@ Private directories belonging to other apps and noexec storage may be
 inaccessible. The installer probes native execution, then Android's linker64
 if needed; it does not bypass filesystem permissions. Native execution on
 each device is not guaranteed. Restart Xed after changing selections.
-Disconnecting a toolchain retains all NDK files, including manually selected
-ones. Old Ubuntu packages are not removed automatically.
+Cleanup removes every verified online installation owned by this extension and clears the selection. Manually supplied NDKs are retained. Toolchain switches and extension upgrades do not delete downloads. Ownership markers are written only for fresh verified downloads; unmarked 1.5.0 folders are conservatively retained. The extension uninstall callback also cleans marked downloads when Xed invokes it. Old Ubuntu packages are not removed automatically.
 
 ## Language service
 

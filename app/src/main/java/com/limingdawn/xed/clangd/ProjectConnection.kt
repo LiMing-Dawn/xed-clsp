@@ -14,6 +14,7 @@ internal class ProjectConnection(
     command: Array<String>,
     instance: LspServerInstance,
     private val androidToolchain: AndroidToolchain,
+    private val store: NdkStore,
 ) : BaseLspConnectionProvider(instance) {
     private val delegate = AndroidProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
@@ -25,10 +26,17 @@ internal class ProjectConnection(
         get() = configuredOutput ?: error("Process not running")
     override val isClosed: Boolean get() = delegate.isClosed
 
-    override fun start() {
+    override fun start() = synchronized(store) {
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.0] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.1] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        val selected = store.selected()
+        check(selected != null && selected.root == androidToolchain.root &&
+            selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker) {
+            "NDK selection changed; reopen the project"
+        }
+        store.registerConnection(this, ::close)
+        try {
         delegate.start()
         observedInput = DiagnosticStream(delegate.inputStream) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
@@ -36,11 +44,17 @@ internal class ProjectConnection(
         configuredOutput = CompileCommandStream(delegate.outputStream, root, androidToolchain) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
+        } catch (e: Throwable) {
+            close()
+            throw e
+        }
+        Unit
     }
 
-    override fun close() {
+    override fun close() = synchronized(store) {
         configuredOutput = null
         observedInput = null
-        delegate.close()
+        try { delegate.close() } finally { store.unregisterConnection(this) }
+        Unit
     }
 }
