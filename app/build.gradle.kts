@@ -11,14 +11,14 @@ plugins {
 }
 
 android {
-    namespace = "com.limingdawn.xed.clangd"
+    namespace = "com.limingdawn.xed.clsp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.limingdawn.xed.clangd"
+        applicationId = "com.limingdawn.xed.clsp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20
-        versionName = "1.5.6"
+        versionCode = 1
+        versionName = "1.0.0"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -127,7 +127,7 @@ fun registerPackageTask(variant: String) {
     val apkDir = layout.buildDirectory.dir("outputs/apk/$variant")
     tasks.register<Zip>("buildExtension$capitalized") {
         dependsOn("assemble$capitalized")
-        archiveFileName.set("com.limingdawn.xed.clangd.xed")
+        archiveFileName.set("com.limingdawn.xed.clsp.xed")
         destinationDirectory.set(rootProject.layout.projectDirectory.dir("output/$variant"))
         from(apkDir) {
             include("*.apk")

@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import android.content.Context
 import com.rk.icons.Icon
@@ -15,9 +15,9 @@ internal class ClangdServer(
     private val storeProvider: () -> NdkStore,
 ) : LspServer() {
     private val store: NdkStore get() = storeProvider()
-    override val id = "limingdawn-clangd"
+    override val id = "limingdawn-clsp"
     override val languageName = "C/C++"
-    override val serverName = "limingdawn-clangd"
+    override val serverName = "limingdawn-clsp"
 
     // Large native translation units can take several seconds to build their first AST.
     override val customTimeouts: Map<Timeouts, Int> = mapOf(

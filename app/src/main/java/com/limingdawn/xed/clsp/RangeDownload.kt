@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import java.io.File
 import java.io.IOException
@@ -26,7 +26,7 @@ internal object RangeDownload {
             connectTimeout = 15000
             readTimeout = 20000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "xed-clangd")
+            setRequestProperty("User-Agent", "xed-clsp")
             setRequestProperty("Accept-Encoding", "identity")
             if (range != null) setRequestProperty("Range", range)
         }

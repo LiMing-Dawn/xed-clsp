@@ -1,4 +1,4 @@
-name: Build Xed clangd extension
+name: Build Xed CLSP
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: clangd-${{ github.workflow }}-${{ github.ref }}
+  group: clsp-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -57,8 +57,8 @@ jobs:
           sh -n compileRelease
       - name: Verify LSP-only compile command mode
         run: |
-          grep -F -- '--compile_args_from=lsp' app/src/main/java/com/limingdawn/xed/clangd/ClangdServer.kt
-          test ! -e app/src/main/java/com/limingdawn/xed/clangd/CompilationDatabase.kt
+          grep -F -- '--compile_args_from=lsp' app/src/main/java/com/limingdawn/xed/clsp/ClangdServer.kt
+          test ! -e app/src/main/java/com/limingdawn/xed/clsp/CompilationDatabase.kt
       - name: Resolve Gradle plugins
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -86,22 +86,28 @@ jobs:
       - name: Validate extension archive
         run: |
           python3 - <<'PY'
-          import io, json, pathlib, struct, zipfile
+          import io, json, pathlib, re, struct, zipfile
           variant = "${{ matrix.variant }}".lower()
           files = list(pathlib.Path("output", variant).glob("*.xed"))
           assert len(files) == 1, files
-          assert files[0].name == 'com.limingdawn.xed.clangd.xed'
+          assert files[0].name == 'com.limingdawn.xed.clsp.xed'
           with zipfile.ZipFile(files[0]) as archive:
               assert archive.testzip() is None
               assert {"extension.apk", "manifest.json", "icon.png"}.issubset(archive.namelist())
               manifest = json.loads(archive.read("manifest.json"))
-              assert manifest["mainClass"] == "com.limingdawn.xed.clangd.Clangd"
-              assert manifest["id"] == "com.limingdawn.xed.clangd"
+              assert manifest["mainClass"] == "com.limingdawn.xed.clsp.Clsp"
+              assert manifest["id"] == "com.limingdawn.xed.clsp"
+              assert manifest == json.loads(pathlib.Path("manifest.json").read_text())
+              gradle = pathlib.Path("app/build.gradle.kts").read_text()
+              assert manifest["version"] == re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
+              assert manifest["repository"] == "https://github.com/LiMing-Dawn/xed-clsp"
               apk = archive.read("extension.apk")
               assert apk.startswith(b"PK")
               # Inspect DEX class definitions, not references: host Kotlin classes
               # may be referenced but must not be defined in the extension.
               with zipfile.ZipFile(io.BytesIO(apk)) as packaged:
+                  entry = b"Lcom/limingdawn/xed/clsp/Clsp;"
+                  entry_found = False
                   for name in packaged.namelist():
                       if not (name.startswith("classes") and name.endswith(".dex")):
                           continue
@@ -115,11 +121,13 @@ jobs:
                           while dex[ptr] & 0x80: ptr += 1
                           ptr += 1
                           descriptor = dex[ptr:dex.index(0, ptr)]
+                          entry_found |= descriptor == entry
                           assert not descriptor.startswith((b"Lkotlin/", b"Lkotlinx/coroutines/")), descriptor
+                  assert entry_found, "Missing extension entry class"
               print("Verified APK contains no duplicate Kotlin or coroutine class definitions")
           PY
       - uses: actions/upload-artifact@v7
         with:
-          name: xed-clangd-${{ matrix.variant }}
-          path: output/**/*.xed
+          name: xed-clsp-${{ matrix.variant }}
+          path: output/${{ matrix.variant == 'Debug' && 'debug' || 'release' }}/*.xed
           if-no-files-found: error

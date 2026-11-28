@@ -34,6 +34,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "xed-clangd"
+rootProject.name = "xed-clsp"
 include(":app")
  

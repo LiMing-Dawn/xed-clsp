@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
@@ -13,25 +13,25 @@ import java.io.File
 
 @Keep
 @Suppress("unused")
-class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
+class Clsp(context: ExtensionContext) : ExtensionAPI(context) {
     private var clangdServer: ClangdServer? = null
     private val store by lazy {
-        NdkStore(File(sandboxHomeDir(context.appContext), ".lsp/limingdawn-clangd"),
-            File(context.appContext.cacheDir, "limingdawn-clangd").apply { mkdirs() }) { context.logInfo(it) }
+        NdkStore(File(sandboxHomeDir(context.appContext), ".lsp/limingdawn-clsp"),
+            File(context.appContext.cacheDir, "limingdawn-clsp").apply { mkdirs() }) { context.logInfo(it) }
     }
 
     @Synchronized override fun onLoad() {
         if (clangdServer != null) return
-        context.logInfo("[Clangd] onLoad: registering C/C++ language server")
+        context.logInfo("[CLSP] onLoad: registering C/C++ language server")
         try {
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)
             .map { it.lowercase() }.distinct()
         val server = ClangdServer(BuiltinFileType.CPP.icon, extensions) { store }
         LspRegistry.registerServer(server)
         clangdServer = server
-        context.logInfo("[Clangd] onLoad: language server registered")
+        context.logInfo("[CLSP] onLoad: language server registered")
         } catch (e: Throwable) {
-            runCatching { context.logError("[Clangd] onLoad failed: ${e.stackTraceToString()}") }
+            runCatching { context.logError("[CLSP] onLoad failed: ${e.stackTraceToString()}") }
             throw e
         }
     }

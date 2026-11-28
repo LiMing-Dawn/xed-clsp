@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import java.io.File
 import com.rk.exec.isTerminalInstalled
@@ -55,8 +55,8 @@ internal class NdkStore(val home: File, val cache: File, private val log: (Strin
     @Volatile private var retired = false
 
     private val versionDirectory = Regex("android-ndk-r[0-9]+[a-z]?")
-    private val marker = ".limingdawn-clangd-online-install"
-    private fun markerText(name: String) = "xed-clangd-managed-v1:$name\n"
+    private val marker = ".limingdawn-clsp-online-install"
+    private fun markerText(name: String) = "xed-clsp-managed-v1:$name\n"
 
     internal fun checkAvailable() { check(!retired) { "Extension has been uninstalled" } }
 

@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
@@ -63,7 +63,7 @@ internal class CompileCommandStream(
                 if (remaining == 0) {
                     val data = payload.toByteArray()
                     val injected = runCatching { commandForOpen(data) }.onFailure {
-                        log("[limingdawn-clangd] Build configuration error: " + (it.message ?: it.javaClass.simpleName))
+                        log("[limingdawn-clsp] Build configuration error: " + (it.message ?: it.javaClass.simpleName))
                     }.getOrNull()
                     if (injected != null) {
                         val encoded = gson.toJson(injected).toByteArray(Charsets.UTF_8)
@@ -105,14 +105,14 @@ internal class CompileCommandStream(
         if (sentCommands[file.path] == command) return null
         sentCommands[file.path] = command
         val includeCount = flags.count { it in setOf("-I", "-isystem", "-iquote") }
-        log("[limingdawn-clangd] Build configuration: ${includeCount} include paths for ${file.path}")
+        log("[limingdawn-clsp] Build configuration: ${includeCount} include paths for ${file.path}")
         var index = 0
         while (index < flags.size) {
             val flag = flags[index++]
             val detail = if (flag in setOf("-I", "-isystem", "-iquote")) flag + " " + flags[index++] else flag
-            log("[limingdawn-clangd] $detail")
+            log("[limingdawn-clsp] $detail")
         }
-        if (flags.isEmpty()) log("[limingdawn-clangd] No supported include declarations resolved; using compiler defaults")
+        if (flags.isEmpty()) log("[limingdawn-clsp] No supported include declarations resolved; using compiler defaults")
         return mapOf(
             "jsonrpc" to "2.0",
             "method" to "workspace/didChangeConfiguration",

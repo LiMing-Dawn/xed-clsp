@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import com.rk.lsp.BaseLspConnectionProvider
 import com.rk.lsp.LspLogEntry
@@ -31,7 +31,7 @@ internal class ProjectConnection(
     override fun start() = synchronized(store) {
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.6] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clsp 1.5.6] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         val selected = store.selected()
         check(selected != null && selected.root == androidToolchain.root &&
             selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker &&

@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

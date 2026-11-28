@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject

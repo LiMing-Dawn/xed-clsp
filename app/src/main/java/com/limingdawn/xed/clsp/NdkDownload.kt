@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import com.google.gson.JsonParser
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -33,7 +33,7 @@ internal object NdkDownload {
             connection.connectTimeout = 15000
             connection.readTimeout = 30000
             connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "xed-clangd")
+            connection.setRequestProperty("User-Agent", "xed-clsp")
             connection.setRequestProperty("Accept-Encoding", "gzip")
             var count = 0
             try {

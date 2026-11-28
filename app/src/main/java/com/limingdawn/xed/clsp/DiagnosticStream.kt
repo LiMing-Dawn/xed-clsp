@@ -1,4 +1,4 @@
-package com.limingdawn.xed.clangd
+package com.limingdawn.xed.clsp
 
 import com.google.gson.JsonParser
 import java.io.ByteArrayOutputStream
@@ -100,14 +100,14 @@ internal class DiagnosticStream(
                 val d = item.asJsonObject
                 if (d.get("severity")?.asInt != 1) null else d
             }
-            log("[limingdawn-clangd] Diagnostics: ${errors.size} errors for $uri")
+            log("[limingdawn-clsp] Diagnostics: ${errors.size} errors for $uri")
             errors.take(25).forEach { d ->
                 val line = d.getAsJsonObject("range")?.getAsJsonObject("start")
                     ?.get("line")?.asInt?.plus(1) ?: 0
                 val message = d.get("message")?.asString.orEmpty().replace('\n', ' ').take(1000)
-                log("[limingdawn-clangd] Diagnostic line $line: $message")
+                log("[limingdawn-clsp] Diagnostic line $line: $message")
             }
-            if (errors.size > 25) log("[limingdawn-clangd] Additional errors omitted from runtime summary")
+            if (errors.size > 25) log("[limingdawn-clsp] Additional errors omitted from runtime summary")
         }
     }
 }

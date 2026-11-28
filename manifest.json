@@ -1,12 +1,12 @@
 {
-  "id": "com.limingdawn.xed.clangd",
-  "name": "Clangd LSP (LiMing-Dawn)",
-  "mainClass": "com.limingdawn.xed.clangd.Clangd",
-  "version": "1.5.6",
-  "description": "C/C++ language server with native Android NDK selection and installation",
+  "id": "com.limingdawn.xed.clsp",
+  "name": "Xed CLSP",
+  "mainClass": "com.limingdawn.xed.clsp.Clsp",
+  "version": "1.0.0",
+  "description": "Native Android C/C++ language intelligence powered by clangd and configurable NDK toolchains.",
   "author": {
-    "displayName": "pnthr",
-    "github": "pnthrr"
+    "displayName": "LiMing-Dawn",
+    "github": "LiMing-Dawn"
   },
   "license": "MIT",
   "tags": [
@@ -16,7 +16,8 @@
   ],
   "minAppVersion": 114,
   "maxAppVersion": null,
-  "repository": "https://github.com/LiMing-Dawn/xed-clangd",
+  "repository": "https://github.com/LiMing-Dawn/xed-clsp",
   "$schema": "https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json",
-  "type": "extension"
+  "type": "extension",
+  "hasSettings": true
 }
