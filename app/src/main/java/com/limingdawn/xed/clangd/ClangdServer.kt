@@ -43,7 +43,10 @@ class ClangdServer(
             runCatching { File(it) }.getOrNull()
         } ?: return null
         val project = if (root.isFile) root.parentFile ?: return null else root
-        val database = CompilationDatabase.find(project) ?: return null
-        return mapOf("compilationDatabasePath" to database.absolutePath)
+        val database = CompilationDatabase.find(project)
+        if (database != null) return mapOf("compilationDatabasePath" to database.absolutePath)
+        val flags = BuildIncludes.flags(project)
+        android.util.Log.i("LiMingDawnClangd", "Build config fallback: ${flags.size / 2} include paths")
+        return flags.takeIf { it.isNotEmpty() }?.let { mapOf("fallbackFlags" to it) }
     }
 }

@@ -21,8 +21,8 @@ select_binary() {
 }
 
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.3.1] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[limingdawn-clangd 1.3.1] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.0] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.4.0] Selected $binary" >&2
     exec "$binary" --background-index --enable-config --fallback-style=LLVM
 fi
 

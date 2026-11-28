@@ -61,7 +61,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:buildExtension${{ matrix.variant }} --stacktrace
+          ./gradlew :app:test${{ matrix.variant }}UnitTest :app:buildExtension${{ matrix.variant }} --stacktrace
       - name: Validate extension archive
         run: |
           python3 - <<'PY'

@@ -76,7 +76,7 @@ Xed to recreate the LSP connection.
 Install the renamed extension, then use the language server manager's install or update action.
 Updating the extension alone does not install Linux packages. Fully close
 Xed and reopen the project afterwards. A fresh log should contain
-`[limingdawn-clangd 1.3.1] Selected /usr/bin/clangd-<version>` (or the unversioned
+`[limingdawn-clangd 1.4.0] Selected /usr/bin/clangd-<version>` (or the unversioned
 binary if that is all the sandbox has). The launcher does not install packages
 while an LSP session starts.
 
@@ -124,3 +124,27 @@ Change the binary and file path as appropriate. This checks the source without
 building or modifying the project. The same diagnostic can be invoked with
 the extension launcher and --check-file. Do not share private source lines
 from verbose logs.
+
+
+### Build-file include fallback (1.4.0)
+
+If no compilation database is discovered, the extension supplies explicitly
+declared include paths from Android.mk or CMakeLists.txt as clangd
+initializationOptions.fallbackFlags. It never recursively guesses header
+directories. Real compile commands remain authoritative.
+
+Android.mk supports LOCAL_C_INCLUDES, LOCAL_EXPORT_C_INCLUDES, explicit
+-I/-isystem/-iquote flags, simple variables, my-dir, continuation lines,
+and explicitly included Android.mk files. Bare relative LOCAL_C_INCLUDES
+entries with unknown NDK root are not guessed. CMake supports
+include_directories, target_include_directories, simple set/list variables,
+and explicitly declared add_subdirectory. Dynamic expressions, conditional
+branches and build functions are not evaluated. Fallback paths are
+project-wide, not exact per-target dependency resolution; use a real
+compilation database for multiple targets, ambiguous build systems or
+conditional/generated paths. Standard headers remain compiler-managed.
+
+No build script is executed and no project file is generated or overwritten.
+The Xed host can override initializationOptions via its settings UI;
+remove stale manual options to use the automatic fallback. Reopen the
+project after changing build files.

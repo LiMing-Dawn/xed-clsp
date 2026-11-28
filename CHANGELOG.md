@@ -1,3 +1,9 @@
+# 1.4.0
+
+- Read explicit Android.mk and CMakeLists.txt include declarations for clangd fallback flags; no recursive header directory guessing.
+- Preserve real compilation databases and compiler-managed standard headers.
+- Add parser unit tests to CI. Static parsing does not evaluate arbitrary build scripts or conditional targets.
+
 # 1.3.1
 
 - Install the matching Ubuntu compiler and libc development headers alongside clangd; validate standard C/C++ includes before marking installation complete.
