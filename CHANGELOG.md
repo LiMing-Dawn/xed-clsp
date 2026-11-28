@@ -1,3 +1,9 @@
+# 1.4.3
+
+- Use per-server 15-second request timeouts for large native AST initialization.
+- Summarize actual compiler errors from publishDiagnostics in runtime logs without altering protocol data.
+- Add diagnostic stream regression test.
+
 # 1.4.2
 
 - Send per-document compile commands over LSP before didOpen, independent of initialization URI and host settings.

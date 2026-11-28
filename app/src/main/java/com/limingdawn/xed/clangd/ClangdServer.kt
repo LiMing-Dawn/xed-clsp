@@ -8,6 +8,7 @@ import com.rk.lsp.LspConnectionConfig
 import com.rk.lsp.ScriptedLspServer
 import java.io.File
 import com.rk.lsp.ConnectionProviderFactory
+import io.github.rosemoe.sora.lsp.requests.Timeouts
 
 class ClangdServer(
     override val icon: Icon?,
@@ -18,6 +19,17 @@ class ClangdServer(
     override val languageName = "C/C++"
     override val serverName = "limingdawn-clangd"
     override val installId = "LiMing-Dawn clangd language server"
+
+    // Large native translation units can take several seconds to build their first AST.
+    override val customTimeouts: Map<Timeouts, Int> = mapOf(
+        Timeouts.DOC_HIGHLIGHT to 15000,
+        Timeouts.HOVER to 15000,
+        Timeouts.INLAY_HINT to 15000,
+        Timeouts.COMPLETION to 15000,
+        Timeouts.SIGNATURE to 15000,
+        Timeouts.DEFINITION to 15000,
+        Timeouts.REFERENCES to 15000,
+    )
 
     private fun stateDir(context: Context) = File(sandboxHomeDir(context), ".lsp/limingdawn-clangd")
 

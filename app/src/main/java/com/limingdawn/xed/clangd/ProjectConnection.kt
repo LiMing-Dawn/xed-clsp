@@ -17,8 +17,9 @@ internal class ProjectConnection(
     private val delegate = ProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
     private var configuredOutput: OutputStream? = null
+    private var observedInput: InputStream? = null
 
-    override val inputStream: InputStream get() = delegate.inputStream
+    override val inputStream: InputStream get() = observedInput ?: error("Process not running")
     override val outputStream: OutputStream
         get() = configuredOutput ?: error("Process not running")
     override val isClosed: Boolean get() = delegate.isClosed
@@ -27,6 +28,9 @@ internal class ProjectConnection(
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
         delegate.start()
+        observedInput = DiagnosticStream(delegate.inputStream) { line ->
+            instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
+        }
         configuredOutput = CompileCommandStream(delegate.outputStream, root) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
@@ -34,6 +38,7 @@ internal class ProjectConnection(
 
     override fun close() {
         configuredOutput = null
+        observedInput = null
         delegate.close()
     }
 }

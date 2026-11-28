@@ -20,7 +20,7 @@ Clangd retains optional .clangd configuration for manual compiler settings, but 
 
 The installer selects the highest available clangd package in the configured Ubuntu repositories, installs corresponding compiler and development headers, and verifies basic standard headers. The launcher selects the highest runnable installed clangd at startup. No external apt repositories are added. The uninstall action clears the extension's state, retaining shared packages.
 
-The package and extension ID are com.limingdawn.xed.clangd, and the LSP ID is limingdawn-clangd. A fresh log contains [limingdawn-clangd 1.4.2] and --compile_args_from=lsp. Use the Xed LSP runtime log for actual compile flags and diagnostics; standalone clangd --check does not receive the extension's initialization options.
+The package and extension ID are com.limingdawn.xed.clangd, and the LSP ID is limingdawn-clangd. A fresh log contains [limingdawn-clangd 1.4.3] and --compile_args_from=lsp. Use the Xed LSP runtime log for actual compile flags and diagnostics; standalone clangd --check does not receive the extension's initialization options.
 
 The known Xed 3.5.1 host start/stop/restart issue is documented in docs/xed-3.5.1-restart.md. Until the host is fixed, fully close Xed and reopen the project.
 
@@ -35,3 +35,7 @@ JDK 21, Android SDK 37, Gradle wrapper:
 ```
 
 Archives are in output/debug and output/release. The build verifies the current official Xed SDK SHA-256 digest. CI runs the parser tests on Debug and builds both variants; no automatic release publication.
+
+## Large translation units
+
+Version 1.4.3 supplies a 15-second per-server timeout for completion, hover, highlight, inlay hints, signature help, definition and references using Xed's customTimeouts API. It does not delay responses that are already ready or change global settings. The host may stop clangd when the last document closes; reopening then requires a new preamble. Runtime diagnostics now include a bounded summary of error messages from publishDiagnostics, without modifying RPC messages. Diagnostic text can contain project identifiers or paths; review logs before sharing. Remaining Android-specific header errors may require actual NDK configuration; no toolchain path or flags are guessed.
