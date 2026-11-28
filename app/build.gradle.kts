@@ -17,8 +17,8 @@ android {
         applicationId = "com.limingdawn.xed.clsp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 1
+        versionName = "1.0.0"
     }
     buildFeatures { compose = true }
     compileOptions {

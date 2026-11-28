@@ -11,4 +11,4 @@ Relevant host source:
 
 Recommended host changes: index rules by exact class/member signature, preserving all matching rules; render the full findings list lazily with LazyColumn and stable row keys. Do not skip classes, instructions, restricted API rules or findings. Keep installation blocking semantics unchanged. Profile scan time and peak memory separately from dialog rendering.
 
-CLSP 1.0.3 shrinks unused dependency code without obfuscation or optimizer transformations. TAR/XZ readers and extension code are retained. Network and process findings remain expected; no scanner behavior is changed. An Android logcat crash stack and host fix may still be needed if the problem recurs.
+The current CLSP 1.0.0 development build shrinks unused dependency code without obfuscation or optimizer transformations. TAR/XZ readers and extension code are retained. Network and process findings remain expected; no scanner behavior is changed. An Android logcat crash stack and host fix may still be needed if the problem recurs.
