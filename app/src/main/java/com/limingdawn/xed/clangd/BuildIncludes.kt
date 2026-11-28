@@ -61,7 +61,16 @@ internal object BuildIncludes {
         }
 
         private fun definition(value: String, prefix: String = "-D") {
-            if (value.contains('
+            if (value.contains('$') || value.contains('\n') || value.contains('\u0000')) return
+            val key = value.substringBefore('=')
+            if (key.matches(Regex("[A-Za-z_][A-Za-z_0-9]*"))) option("macro:$key", prefix + value)
+        }
+
+        private fun standard(value: String) {
+            if (!value.matches(Regex("(?:gnu|c)\\+\\+[A-Za-z0-9]+|(?:gnu|c)[A-Za-z0-9]+"))) return
+            if (isC == value.contains("++")) return
+            option("standard", "-std=$value")
+        }
 
         private fun read(file: File): String? = runCatching {
             val canonical = file.canonicalFile
@@ -211,124 +220,6 @@ internal object BuildIncludes {
                         val level = args.drop(1).filter { it.startsWith(prefix) }
                             .mapNotNull { it.removePrefix(prefix).toIntOrNull() }.maxOrNull()
                         if (level != null) standard((if (isC) "c" else "c++") + level)
-                    }
-                    "add_subdirectory" -> {
-                        val path = values(args.take(1)).singleOrNull() ?: continue
-                        if (path.contains('$')) continue
-                        val child = File(path).let { if (it.isAbsolute) it else File(dir, path) }
-                        cmake(File(child, "CMakeLists.txt"), vars)
-                    }
-                }
-            }
-        }
-    }
-}
-) || value.contains('\n') || value.contains('\u0000')) return
-            val key = value.substringBefore('=')
-            if (key.matches(Regex("[A-Za-z_][A-Za-z_0-9]*"))) option("macro:$key", prefix + value)
-        }
-
-        private fun standard(value: String) {
-            if (!value.matches(Regex("(?:gnu|c)\\+\\+[A-Za-z0-9]+|(?:gnu|c)[A-Za-z0-9]+"))) return
-            if (isC == value.contains("++")) return
-            option("standard", "-std=$value")
-        }
-
-        private fun read(file: File): String? = runCatching {
-            val canonical = file.canonicalFile
-            if (!canonical.toPath().startsWith(root.canonicalFile.toPath()) ||
-                !canonical.isFile || canonical.length() > 512 * 1024 ||
-                visited.size >= LIMIT || !visited.add(canonical.path)) return null
-            canonical.readText()
-        }.getOrNull()
-
-        private fun add(value: String, dir: File, flag: String = "-I") {
-            if (value.isBlank() || value.any { it == '$' || it == '*' || it == '?' || it == '\u0000' || it == '\n' }) return
-            val raw = File(value)
-            val path = runCatching { (if (raw.isAbsolute) raw else File(dir, value)).canonicalFile }.getOrNull() ?: return
-            if (path.isDirectory && paths.size < 512) paths.putIfAbsent(path.path, flag)
-        }
-
-        private fun includeFlags(value: String, dir: File) {
-            val args = split(value)
-            var i = 0
-            while (i < args.size) {
-                val token = args[i++]
-                val flag = listOf("-isystem", "-iquote", "-I").firstOrNull { token.startsWith(it) } ?: continue
-                val path = token.removePrefix(flag).ifEmpty { args.getOrNull(i++) ?: "" }
-                add(path, dir, flag)
-            }
-        }
-
-        fun make(file: File) {
-            val text = read(file) ?: return
-            val dir = file.parentFile ?: return
-            val vars = mutableMapOf("LOCAL_PATH" to dir.absolutePath)
-            var conditional = 0
-            for (raw in text.replace(Regex("""\\\r?\n"""), " ").lineSequence()) {
-                val line = raw.substringBefore('#').trim()
-                if (Regex("""^(ifeq|ifneq|ifdef|ifndef)\b""").containsMatchIn(line)) { conditional++; continue }
-                if (line == "endif") { conditional = (conditional - 1).coerceAtLeast(0); continue }
-                if (conditional > 0) continue
-                if (line.startsWith("include ") || line.startsWith("-include ")) {
-                    val rhs = line.substringAfter(' ').trim()
-                    if (rhs == "\$(CLEAR_VARS)") {
-                        vars.keys.filter { it.startsWith("LOCAL_") && it != "LOCAL_PATH" }.toList().forEach { vars.remove(it) }
-                    } else {
-                        for (name in split(expand(rhs, vars, makeVar))) {
-                            if (name.contains('$')) continue
-                            val child = File(name).let { if (it.isAbsolute) it else File(root, name) }
-                            if (child.name == "Android.mk") make(child)
-                        }
-                    }
-                    continue
-                }
-                val m = assignment.matchEntire(line) ?: continue
-                val (key, op, rawValue) = m.destructured
-                val value = expand(rawValue.replace("\$(call my-dir)", dir.absolutePath), vars, makeVar)
-                if (op == "?=" && key in vars) continue
-                vars[key] = if (op == "+=") listOfNotNull(vars[key], value).joinToString(" ") else value
-                // ndk-build interprets explicit relative include paths from the project root.
-                when (key) {
-                    "LOCAL_C_INCLUDES", "LOCAL_EXPORT_C_INCLUDES" ->
-                        split(value).forEach { add(it, root) }
-                    "LOCAL_CFLAGS", "LOCAL_CPPFLAGS", "LOCAL_EXPORT_CFLAGS", "LOCAL_EXPORT_CPPFLAGS" ->
-                        includeFlags(value, root)
-                }
-            }
-        }
-
-        fun cmake(file: File, inherited: Map<String, String>) {
-            val text = read(file) ?: return
-            val dir = file.parentFile ?: return
-            val vars = inherited.toMutableMap().apply {
-                put("CMAKE_CURRENT_SOURCE_DIR", dir.absolutePath)
-                put("CMAKE_CURRENT_LIST_DIR", dir.absolutePath)
-                put("CMAKE_SOURCE_DIR", root.absolutePath)
-                putIfAbsent("PROJECT_SOURCE_DIR", root.absolutePath)
-            }
-            var conditional = 0
-            for (match in cmakeCommand.findAll(text.replace(Regex("""(?m)^\s*#[^\n]*"""), ""))) {
-                val name = match.groupValues[1].lowercase()
-                if (name in setOf("if", "foreach", "while", "function", "macro")) { conditional++; continue }
-                if (name in setOf("endif", "endforeach", "endwhile", "endfunction", "endmacro")) { conditional = (conditional - 1).coerceAtLeast(0); continue }
-                if (conditional > 0) continue
-                val args = split(match.groupValues[2].replace(Regex("""(?m)#[^\n]*"""), ""))
-                if (args.isEmpty()) continue
-                fun values(input: List<String>) = input.flatMap { expand(it, vars, cmakeVar).split(';') }
-                when (name) {
-                    "project" -> vars["PROJECT_SOURCE_DIR"] = dir.absolutePath
-                    "set" -> if (args.drop(1).none { it == "CACHE" || it == "PARENT_SCOPE" }) {
-                        vars[args[0]] = values(args.drop(1)).joinToString(";")
-                    }
-                    "list" -> if (args.size >= 3 && args[0] == "APPEND") {
-                        vars[args[1]] = listOfNotNull(vars[args[1]], values(args.drop(2)).joinToString(";")).joinToString(";")
-                    }
-                    "include_directories", "target_include_directories" -> {
-                        val includes = if (name == "target_include_directories") args.drop(1) else args
-                        val flag = if ("SYSTEM" in includes) "-isystem" else "-I"
-                        values(includes.filterNot { it in setOf("SYSTEM", "BEFORE", "AFTER", "PUBLIC", "PRIVATE", "INTERFACE") })
-                            .forEach { add(it, dir, flag) }
                     }
                     "add_subdirectory" -> {
                         val path = values(args.take(1)).singleOrNull() ?: continue
