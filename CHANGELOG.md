@@ -1,3 +1,9 @@
+# 1.4.6
+
+- Add explicit Android NDK platform profile for ndk-build projects, validating real sysroot and architecture headers before adding target and libc++ flags.
+- Report missing or invalid toolchain configuration; keep ordinary Linux projects unchanged.
+- Add platform selection and validation tests.
+
 # 1.4.5
 
 - Resolve deferred Android.mk include variables and explicitly requested submodule build files.

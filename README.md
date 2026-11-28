@@ -20,7 +20,7 @@ Clangd retains optional .clangd configuration for manual compiler settings, but 
 
 The installer selects the highest available clangd package in the configured Ubuntu repositories, installs corresponding compiler and development headers, and verifies basic standard headers. The launcher selects the highest runnable installed clangd at startup. No external apt repositories are added. The uninstall action clears the extension's state, retaining shared packages.
 
-The package and extension ID are com.limingdawn.xed.clangd, and the LSP ID is limingdawn-clangd. A fresh log contains [limingdawn-clangd 1.4.5] and --compile_args_from=lsp. Use the Xed LSP runtime log for actual compile flags and diagnostics; standalone clangd --check does not receive the extension's initialization options.
+The package and extension ID are com.limingdawn.xed.clangd, and the LSP ID is limingdawn-clangd. A fresh log contains [limingdawn-clangd 1.4.6] and --compile_args_from=lsp. Use the Xed LSP runtime log for actual compile flags and diagnostics; standalone clangd --check does not receive the extension's initialization options.
 
 The known Xed 3.5.1 host start/stop/restart issue is documented in docs/xed-3.5.1-restart.md. Until the host is fixed, fully close Xed and reopen the project.
 
@@ -47,3 +47,31 @@ The launcher uses up to four workers (at most two under low available memory), b
 ## Nested include resolution (1.4.5)
 
 Clangd recursively follows includes using the same compile command. The static parser now resolves deferred Make include variables at module boundaries, explicitly requested all-subdir-makefiles (bounded build-script discovery only), CMake BUILD_INTERFACE paths, explicit definitions and language standards. Conflicting project-wide macro/standard values are omitted rather than arbitrarily choosing one. No header-directory scanning, arbitrary build script execution, or disk compilation database. This is still not a full module/target dependency evaluator; conditional and dynamic build configurations may need additional support. A compiler-backed CI regression exercises a three-level include chain.
+
+
+## Android toolchain setup (1.4.6)
+
+For ndk-build projects, set the actual NDK sysroot and the exact project
+target (ABI and API level) once in Xed's Ubuntu terminal. Example only,
+replace both values with your project's real configuration:
+
+```sh
+mkdir -p "$HOME/.lsp/limingdawn-clangd"
+cat > "$HOME/.lsp/limingdawn-clangd/android-toolchain.properties" <<'EOF'
+target=aarch64-linux-android24
+sysroot=/home/ndk/android-ndk-r29/toolchains/llvm/prebuilt/linux-arm64/sysroot
+EOF
+```
+
+The sysroot must be readable by Xed, not a private directory of another
+Android app. /home and /root aliases are translated to Xed's bound home.
+No NDK binary is executed and no download is started by the extension.
+The configuration is validated for Android, Vulkan, libc++ and target
+architecture headers. Invalid or absent configuration is logged and
+does not inject guessed target flags. Close and reopen the document.
+CMake Android projects may use explicit target/sysroot flags in .clangd;
+ordinary Linux projects do not receive the ndk-build platform profile.
+The global profile must be changed when switching to a project with a
+different Android target. Compiler resource headers still come from the
+installed clangd; version compatibility must be verified on device.
+Unused-include warnings are not missing-header errors.

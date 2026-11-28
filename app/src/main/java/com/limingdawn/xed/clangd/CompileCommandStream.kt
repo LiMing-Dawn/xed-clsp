@@ -16,6 +16,7 @@ import java.net.URI
 internal class CompileCommandStream(
     private val sink: OutputStream,
     private val projectRoot: File,
+    private val androidToolchain: AndroidToolchain? = null,
     private val log: (String) -> Unit,
 ) : OutputStream() {
     private val header = ByteArrayOutputStream()
@@ -97,7 +98,8 @@ internal class CompileCommandStream(
         val parent = file.parentFile ?: return null
         val language = doc.get("languageId")?.asString.orEmpty()
         val isC = file.extension == "c" || (file.extension == "h" && language == "c")
-        val flags = BuildIncludes.flags(parent, projectRoot, isC)
+        val flags = BuildIncludes.flags(parent, projectRoot, isC) +
+            androidToolchain?.flags(file, projectRoot, isC, log).orEmpty()
         val compiler = if (isC) "clang" else "clang++"
         val command = listOf(compiler) + flags + listOf("-c", file.path)
         if (sentCommands[file.path] == command) return null

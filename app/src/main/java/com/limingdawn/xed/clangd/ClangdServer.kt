@@ -48,6 +48,7 @@ class ClangdServer(
             ProjectConnection(
                 arrayOf("/bin/bash", installScript.absolutePath, "--serve"),
                 instance,
+                AndroidToolchain(sandboxHomeDir()),
             )
         })
 }

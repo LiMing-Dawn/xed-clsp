@@ -13,6 +13,7 @@ import java.io.OutputStream
 internal class ProjectConnection(
     command: Array<String>,
     instance: LspServerInstance,
+    private val androidToolchain: AndroidToolchain,
 ) : BaseLspConnectionProvider(instance) {
     private val delegate = ProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
@@ -31,7 +32,7 @@ internal class ProjectConnection(
         observedInput = DiagnosticStream(delegate.inputStream) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
-        configuredOutput = CompileCommandStream(delegate.outputStream, root) { line ->
+        configuredOutput = CompileCommandStream(delegate.outputStream, root, androidToolchain) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
     }

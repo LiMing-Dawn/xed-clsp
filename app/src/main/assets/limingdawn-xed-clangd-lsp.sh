@@ -39,8 +39,8 @@ if [[ "${1:-}" == --runtime-profile ]]; then
 fi
 
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.5] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[limingdawn-clangd 1.4.5] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.6] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.4.6] Selected $binary" >&2
     # Use only LSP-supplied compile flags, never on-disk compilation databases.
     cores="$(nproc 2>/dev/null || echo 2)"
     available="$(awk '$1 == "MemAvailable:" {print $2; exit}' /proc/meminfo 2>/dev/null || true)"

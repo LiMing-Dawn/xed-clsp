@@ -2,7 +2,7 @@
   "id": "com.limingdawn.xed.clangd",
   "name": "Clangd LSP (LiMing-Dawn)",
   "mainClass": "com.limingdawn.xed.clangd.Clangd",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "description": "C/C++ language server (clangd) support for Xed-Editor",
   "author": {
     "displayName": "pnthr",
