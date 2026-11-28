@@ -100,6 +100,10 @@ dependencies {
     compileOnly(libs.androidx.compose.material3)
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("org.tukaani:xz:1.10")
+    // The host supplies Compose for the extension APK, but local JVM tests
+    // have their own classpath and also run the Compose compiler plugin.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.runtime)
     testImplementation(libs.gson)
     testImplementation("junit:junit:4.13.2")
 }
