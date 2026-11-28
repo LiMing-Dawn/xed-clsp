@@ -7,7 +7,7 @@ import com.rk.icons.Icon
 import com.rk.lsp.LspConnectionConfig
 import com.rk.lsp.ScriptedLspServer
 import java.io.File
-import java.net.URI
+import com.rk.lsp.ConnectionProviderFactory
 
 class ClangdServer(
     override val icon: Icon?,
@@ -32,19 +32,10 @@ class ClangdServer(
         }
 
     override fun getConnectionConfig(): LspConnectionConfig =
-        LspConnectionConfig.Process(arrayOf(
-            "/bin/bash",
-            installScript.absolutePath,
-            "--serve",
-        ))
-
-    override fun getInitializationOptions(uri: URI?): Any? {
-        val root = uri?.takeIf { it.scheme == "file" }?.let {
-            runCatching { File(it) }.getOrNull()
-        } ?: return null
-        val project = if (root.isFile) root.parentFile ?: return null else root
-        val flags = BuildIncludes.flags(project)
-        android.util.Log.i("LiMingDawnClangd", "Build configuration: ${flags.size / 2} include paths")
-        return mapOf("fallbackFlags" to flags)
-    }
+        LspConnectionConfig.Custom(ConnectionProviderFactory { instance ->
+            ProjectConnection(
+                arrayOf("/bin/bash", installScript.absolutePath, "--serve"),
+                instance,
+            )
+        })
 }

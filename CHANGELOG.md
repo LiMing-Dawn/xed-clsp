@@ -1,3 +1,10 @@
+# 1.4.2
+
+- Send per-document compile commands over LSP before didOpen, independent of initialization URI and host settings.
+- Log resolved include directories in Xed runtime logs.
+- Resolve explicit ndk-build relative include paths from the project root.
+- Test fragmented LSP frames and verify untouched messages remain byte-identical.
+
 # 1.4.1
 
 - Remove filesystem compilation database discovery and select clangd LSP-only compile argument mode.

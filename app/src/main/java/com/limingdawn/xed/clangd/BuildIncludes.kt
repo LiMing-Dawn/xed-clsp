@@ -11,11 +11,20 @@ internal object BuildIncludes {
     private val assignment = Regex("""^([A-Za-z_][A-Za-z_0-9]*)\s*(\+=|:=|\?=|=)\s*(.*)$""")
     private val cmakeCommand = Regex("""(?is)\b([a-z_][a-z_0-9]*)\s*\(((?:[^()"#]++|"[^"]*"|\#[^\n]*|\([^()]*\))*)\)""")
 
-    fun flags(start: File): List<String> {
-        val root = generateSequence(start) { it.parentFile }.firstOrNull {
+    fun flags(start: File, projectRoot: File? = null): List<String> {
+        fun hasConfig(dir: File): Boolean = File(dir, "Android.mk").isFile ||
+            File(dir, "jni/Android.mk").isFile || File(dir, "CMakeLists.txt").isFile
+        val explicitRoot = projectRoot?.takeIf { candidate ->
+            hasConfig(candidate) && runCatching {
+                start.canonicalFile.toPath().startsWith(candidate.canonicalFile.toPath())
+            }.getOrDefault(false)
+        }
+        val found = explicitRoot ?: generateSequence(start) { it.parentFile }.firstOrNull {
             File(it, "Android.mk").isFile || File(it, "jni/Android.mk").isFile ||
                 File(it, "CMakeLists.txt").isFile
         } ?: return emptyList()
+        val root = if (found.name == "jni" && File(found, "Android.mk").isFile &&
+            !File(found, "CMakeLists.txt").isFile) found.parentFile ?: found else found
         val reader = Reader(root)
         val make = File(root, "Android.mk").takeIf { it.isFile } ?: File(root, "jni/Android.mk")
         val cmake = File(root, "CMakeLists.txt")
@@ -99,11 +108,10 @@ internal object BuildIncludes {
                 val value = expand(rawValue.replace("\$(call my-dir)", dir.absolutePath), vars, makeVar)
                 if (op == "?=" && key in vars) continue
                 vars[key] = if (op == "+=") listOfNotNull(vars[key], value).joinToString(" ") else value
-                // Use only explicit include declarations. Relative bare Make paths
-                // have toolchain-dependent semantics; accept explicit absolute paths only.
+                // ndk-build interprets explicit relative include paths from the project root.
                 when (key) {
                     "LOCAL_C_INCLUDES", "LOCAL_EXPORT_C_INCLUDES" ->
-                        split(value).filter { File(it).isAbsolute }.forEach { add(it, root) }
+                        split(value).forEach { add(it, root) }
                     "LOCAL_CFLAGS", "LOCAL_CPPFLAGS", "LOCAL_EXPORT_CFLAGS", "LOCAL_EXPORT_CPPFLAGS" ->
                         includeFlags(value, root)
                 }

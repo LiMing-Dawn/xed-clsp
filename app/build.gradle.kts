@@ -16,8 +16,8 @@ android {
         applicationId = "com.limingdawn.xed.clangd"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 9
+        versionName = "1.4.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -91,6 +91,8 @@ dependencies {
     compileOnly(files(sdkJar).builtBy(downloadLatestJar))
     compileOnly(libs.androidx.annotation)
     compileOnly(libs.lsp4j)
+    compileOnly(libs.gson)
+    testImplementation(libs.gson)
     testImplementation("junit:junit:4.13.2")
 }
 tasks.named("preBuild") { dependsOn(downloadLatestJar) }

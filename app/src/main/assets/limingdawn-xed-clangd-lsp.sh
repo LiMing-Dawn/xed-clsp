@@ -21,8 +21,8 @@ select_binary() {
 }
 
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.1] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[limingdawn-clangd 1.4.1] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.2] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.4.2] Selected $binary" >&2
     # Use only LSP-supplied compile flags, never on-disk compilation databases.
     exec "$binary" --compile_args_from=lsp --background-index --enable-config --fallback-style=LLVM
 fi

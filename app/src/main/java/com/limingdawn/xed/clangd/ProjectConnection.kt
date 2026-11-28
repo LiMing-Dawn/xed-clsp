@@ -1,0 +1,39 @@
+package com.limingdawn.xed.clangd
+
+import com.rk.lsp.BaseLspConnectionProvider
+import com.rk.lsp.LspLogEntry
+import com.rk.lsp.LspServerInstance
+import com.rk.lsp.MessageSource
+import com.rk.lsp.ProcessConnection
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+
+/** Use the host's process lifecycle and logging; add per-document build flags. */
+internal class ProjectConnection(
+    command: Array<String>,
+    instance: LspServerInstance,
+) : BaseLspConnectionProvider(instance) {
+    private val delegate = ProcessConnection(command, instance)
+    private val root = File(instance.projectRoot.getAbsolutePath())
+    private var configuredOutput: OutputStream? = null
+
+    override val inputStream: InputStream get() = delegate.inputStream
+    override val outputStream: OutputStream
+        get() = configuredOutput ?: error("Process not running")
+    override val isClosed: Boolean get() = delegate.isClosed
+
+    override fun start() {
+        if (configuredOutput != null && !delegate.isClosed) return
+        if (configuredOutput != null) close()
+        delegate.start()
+        configuredOutput = CompileCommandStream(delegate.outputStream, root) { line ->
+            instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
+        }
+    }
+
+    override fun close() {
+        configuredOutput = null
+        delegate.close()
+    }
+}
