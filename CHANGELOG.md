@@ -1,3 +1,10 @@
+# 1.5.2
+
+- Open the NDK version picker directly from Install, with a custom path alternative.
+- Show one recommended stable native ARM64 archive per major NDK version, sorted newest first.
+- Fetch release pages dynamically and mark installed versions.
+- Add regression tests for revision selection and platform filtering.
+
 # 1.5.1
 
 - Track ownership of new verified online NDK installs.

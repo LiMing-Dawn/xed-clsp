@@ -31,7 +31,7 @@ internal class ClangdServer(
 
     override suspend fun isInstalled(context: Context): Boolean = store.selected() != null
     override suspend fun hasUpdate(context: Context): Boolean = false
-    override fun install(activity: Activity) = NdkSetup.show(activity, store)
+    override fun install(activity: Activity) = NdkSetup.online(activity, store)
     override fun update(activity: Activity) = NdkSetup.show(activity, store)
     override fun uninstall(activity: Activity) = NdkSetup.clean(activity, store)
 

@@ -44,3 +44,7 @@ The Xed 3.5.1 host restart/stop issue remains documented in docs/.
 
 JDK 21, Android SDK 37, Gradle wrapper. Debug and Release CI build .xed artifacts
 and Debug runs unit tests. No automatic release publication.
+
+## NDK version picker (1.5.2)
+
+The language server Install action opens the online version list directly, with a custom path alternative even if loading releases fails. The list is a single-choice picker sorted newest major first. It shows one verified Android-native ARM64 archive per major NDK release, choosing the latest stable letter revision (e.g. r28c rather than r28/r28b). Beta, other host platforms and unverified assets are excluded. Already installed managed versions are labelled. Older releases may not contain a compatible clangd; installation still validates the executable and does not switch on failure. Cleanup ownership rules are unchanged.

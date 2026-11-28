@@ -70,29 +70,65 @@ internal object NdkSetup {
             }.show()
     }
 
-    private fun online(activity: Activity, store: NdkStore) {
+    fun online(activity: Activity, store: NdkStore) {
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-            message(activity, "Unsupported device", "Online installation currently supports Android ARM64 hosts only.")
+            AlertDialog.Builder(activity).setTitle("NDK / 工具链")
+                .setMessage("Online installation currently supports Android ARM64 hosts only.")
+                .setPositiveButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
+                .setNegativeButton("Cancel", null).show()
             return
         }
-        task(activity, "Loading release versions…", { _ -> NdkDownload.releases() }) { releases ->
-            if (releases.isEmpty()) { message(activity, "No verified assets", "No stable ARM64 Android archives with SHA-256 were found."); return@task }
-            val labels = releases.map { "${it.version}  •  ${it.size / 1048576} MiB" }.toTypedArray()
-            AlertDialog.Builder(activity).setTitle("Select NDK version").setItems(labels) { _, index ->
-                val asset = releases[index]
-                val target = targetField(activity, store)
-                AlertDialog.Builder(activity).setTitle("Install ${asset.version}")
-                    .setMessage("HomuHomu833/android-ndk-custom\n${asset.name}\n${asset.size / 1048576} MiB download. Existing NDKs will be retained.")
-                    .setView(target).setNegativeButton("Cancel", null)
-                    .setPositiveButton("Download & install") { _, _ ->
-                        val triple = target.text.toString().trim()
-                        if (!AndroidToolchain.TARGET.matches(triple)) { message(activity, "Invalid target", "Enter an ABI and API level, e.g. aarch64-linux-android24"); return@setPositiveButton }
-                        task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }) { selected ->
-                            message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nClose and reopen Xed to use the new toolchain.")
-                        }
-                    }.show()
-            }.setNegativeButton("Cancel", null).show()
+        task(activity, "Loading NDK versions…", { _ -> runCatching { NdkDownload.releases() } }) { result ->
+            val releases = result.getOrElse {
+                AlertDialog.Builder(activity).setTitle("Unable to load NDK versions")
+                    .setMessage(it.message ?: "Network error")
+                    .setNeutralButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
+                    .setPositiveButton("Retry") { _, _ -> online(activity, store) }
+                    .setNegativeButton("Cancel", null).show()
+                return@task
+            }
+            if (releases.isEmpty()) {
+                AlertDialog.Builder(activity).setTitle("No verified NDK versions")
+                    .setMessage("No stable ARM64 Android archives with SHA-256 were found.")
+                    .setPositiveButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
+                    .setNegativeButton("Cancel", null).show()
+                return@task
+            }
+            val installed = store.ownedInstallations().map { it.name }.toSet()
+            val labels = releases.mapIndexed { index, asset ->
+                val state = when {
+                    "android-ndk-${asset.version}" in installed -> " • Installed"
+                    index == 0 -> " • Recommended"
+                    else -> ""
+                }
+                "${asset.version}  •  ${asset.size / 1048576} MiB$state"
+            }.toTypedArray()
+            var selected = 0
+            AlertDialog.Builder(activity)
+                .setTitle("Select NDK version / 选择 NDK 版本")
+                .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
+                .setNeutralButton("Custom path / 自定义路径") { _, _ -> existing(activity, store) }
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Install / 安装") { _, _ -> confirmOnline(activity, store, releases[selected]) }
+                .show()
         }
+    }
+
+    private fun confirmOnline(activity: Activity, store: NdkStore, asset: NdkAsset) {
+        val target = targetField(activity, store)
+        AlertDialog.Builder(activity).setTitle("Install ${asset.version}")
+            .setMessage("HomuHomu833/android-ndk-custom\n${asset.name}\n${asset.size / 1048576} MiB. Existing NDKs will be retained.")
+            .setView(target).setNegativeButton("Cancel", null)
+            .setPositiveButton("Download & install") { _, _ ->
+                val triple = target.text.toString().trim()
+                if (!AndroidToolchain.TARGET.matches(triple)) {
+                    message(activity, "Invalid target", "Enter an ABI and API level, e.g. aarch64-linux-android24")
+                    return@setPositiveButton
+                }
+                task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }) { selected ->
+                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nClose and reopen Xed to use the new toolchain.")
+                }
+            }.show()
     }
 
     private fun message(activity: Activity, title: String, text: String) {

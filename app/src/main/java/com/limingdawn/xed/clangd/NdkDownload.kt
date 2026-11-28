@@ -21,26 +21,44 @@ internal object NdkDownload {
     private val digest = Regex("[a-fA-F0-9]{64}")
 
     fun releases(): List<NdkAsset> {
-        val connection = URL("https://api.github.com/repos/HomuHomu833/android-ndk-custom/releases?per_page=30").openConnection()
-        connection.connectTimeout = 15000
-        connection.readTimeout = 30000
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "xed-clangd")
-        val json = connection.getInputStream().bufferedReader().use { JsonParser.parseReader(it).asJsonArray }
-        return json.flatMap { release ->
-            val r = release.asJsonObject
-            val tag = r.get("tag_name").asString
-            if (!releaseTag.matches(tag) || r.get("draft").asBoolean) emptyList()
-            else r.getAsJsonArray("assets").mapNotNull { asset ->
-                val a = asset.asJsonObject
-                val version = assetName.matchEntire(a.get("name").asString)?.groupValues?.get(1) ?: return@mapNotNull null
-                val sha = a.get("digest")?.takeUnless { it.isJsonNull }?.asString?.removePrefix("sha256:") ?: return@mapNotNull null
-                val size = a.get("size").asLong
-                if (!digest.matches(sha) || size !in 1..(1024L*1024*1024)) return@mapNotNull null
-                NdkAsset(version, tag, size, sha)
-            }
-        }.distinctBy { it.version }
+        val candidates = mutableListOf<NdkAsset>()
+        // Fetch all release pages; upstream groups multiple revisions and host
+        // platforms under a single release tag. Keep the individual requests small.
+        for (page in 1..20) {
+            val connection = URL("https://api.github.com/repos/HomuHomu833/android-ndk-custom/releases?per_page=5&page=$page").openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "xed-clangd")
+            val json = connection.getInputStream().bufferedReader().use { JsonParser.parseReader(it).asJsonArray }
+            candidates += candidatesFrom(json)
+            if (json.size() < 5) return recommended(candidates)
+        }
+        error("NDK release list exceeds the supported page limit")
     }
+
+    internal fun candidatesFrom(json: com.google.gson.JsonArray): List<NdkAsset> = json.flatMap { release ->
+        val r = release.asJsonObject
+        val tag = r.get("tag_name").asString
+        if (!releaseTag.matches(tag) || r.get("draft").asBoolean || r.get("prerelease").asBoolean) emptyList()
+        else r.getAsJsonArray("assets").mapNotNull { asset ->
+            val a = asset.asJsonObject
+            val version = assetName.matchEntire(a.get("name").asString)?.groupValues?.get(1) ?: return@mapNotNull null
+            // Reject unrelated versions accidentally attached to this release.
+            if (version.trimEnd { it in 'a'..'z' } != tag) return@mapNotNull null
+            val sha = a.get("digest")?.takeUnless { it.isJsonNull }?.asString?.removePrefix("sha256:") ?: return@mapNotNull null
+            val size = a.get("size").asLong
+            if (!digest.matches(sha) || size !in 1..(1024L*1024*1024)) return@mapNotNull null
+            NdkAsset(version, tag, size, sha)
+        }
+    }
+
+    internal fun recommended(candidates: List<NdkAsset>): List<NdkAsset> =
+        candidates.groupBy { it.tag }.values.mapNotNull { versions ->
+            versions.maxByOrNull { asset ->
+                asset.version.last().let { if (it in 'a'..'z') it.code else 0 }
+            }
+        }.sortedByDescending { it.tag.removePrefix("r").toIntOrNull() ?: 0 }
 
     fun install(asset: NdkAsset, store: NdkStore, target: String, progress: (String) -> Unit): AndroidToolchain = synchronized(store) {
         store.checkAvailable()
