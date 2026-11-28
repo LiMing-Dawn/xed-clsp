@@ -1,0 +1,14 @@
+diff --git a/core/main/src/main/java/com/rk/lsp/LspServerInstance.kt b/core/main/src/main/java/com/rk/lsp/LspServerInstance.kt
+--- a/core/main/src/main/java/com/rk/lsp/LspServerInstance.kt
++++ b/core/main/src/main/java/com/rk/lsp/LspServerInstance.kt
+@@ -140,7 +140,7 @@
+     fun getWrapper(): LanguageServerWrapper? {
+-        return server.supportedExtensions.firstOrNull()?.let {
+-            lspProject.getLanguageServerWrapper(it, server.serverName)
+-        }
++        return server.supportedExtensions.firstNotNullOfOrNull { extension ->
++            lspProject.getLanguageServerWrapper(extension, server.serverName)
++        }
+             ?: run {
+                 _errorCount.value += 1
+                 addLog(

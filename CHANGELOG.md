@@ -1,3 +1,9 @@
+# 1.2.0
+
+- Discover unambiguous nested compilation databases while preserving explicit configuration.
+- Migrate older installations to the latest clangd package available in the configured apt repositories.
+- Document NDK compilation database generation and Xed 3.5.1 host restart patch.
+
 # 1.1.0
 
 - Migrate to Xed-Editor 3.5.1 extension and LSP lifecycle API.

@@ -20,3 +20,52 @@ JDK 21, Android SDK platform 37, Gradle wrapper. Build the extension using:
 The .xed archives are in output/debug and output/release. The build downloads the current official SDK and verifies its published SHA-256 digest. Both variants are CI artifacts; no automatic release publication.
 
 Original extension ID and author are retained for compatibility.
+
+
+## Android NDK projects and troubleshooting
+
+The extension cannot infer the compiler flags, ABI, Android API or dependency
+paths of an arbitrary Android.mk/CMake project. Generate a compilation database
+using the **same toolchain and environment** that builds your project.
+
+For ndk-build, from the directory containing jni/Android.mk:
+
+```sh
+"$NDK/ndk-build" compile_commands.json
+```
+
+Or build and generate the database together:
+
+```sh
+"$NDK/ndk-build" GEN_COMPILE_COMMANDS_DB=true
+```
+
+For CMake enable CMAKE_EXPORT_COMPILE_COMMANDS and retain the actual Android
+toolchain file, ABI and Android API settings. Ensure the database and its
+absolute include/sysroot paths are accessible **inside Xed's Linux sandbox**.
+A toolchain installed in another Android app's private data directory is not
+automatically accessible to Xed. Do not blindly replace paths or use host
+Linux headers as Android headers.
+
+The extension respects .clangd and ordinary clangd discovery; it additionally
+selects a single generated database in common nested build directories when
+there is no explicit configuration. For multiple ABIs or variants choose the
+correct directory explicitly in the project .clangd, for example:
+
+```yaml
+CompileFlags:
+  CompilationDatabase: .cxx/Debug/<your-build-id>/<your-abi>
+```
+
+The Xed initialization options UI also supports
+`{"compilationDatabasePath": "/absolute/path/to/database-directory"}`.
+Restart/reopen the project after changing these settings.
+
+Version 1.2.0 offers a one-time upgrade of the installed clangd to the newest
+versioned package available in the configured apt repositories. No third-party
+repositories or arbitrary compiler-driver execution are enabled. If the old
+clangd remains active, restart Xed after updating.
+
+The Xed 3.5.1 host's start/stop/restart issue is tracked separately in
+docs/xed-3.5.1-restart.md. Until the host is corrected, fully close and reopen
+Xed to recreate the LSP connection.
