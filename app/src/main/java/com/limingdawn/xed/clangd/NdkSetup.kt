@@ -24,6 +24,7 @@ internal object NdkSetup {
                     else -> clean(activity, store)
                 }
             }
+            .setNeutralButton("Installation log / 安装日志") { _, _ -> message(activity, "NDK installation log", store.lastInstallStatus()) }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -160,7 +161,7 @@ internal object NdkSetup {
                 if (alive(activity)) runCatching {
                     if (dialog.isShowing) dialog.dismiss()
                     if (!cancelled.get()) result.fold(complete) {
-                        message(activity, "NDK setup failed", it.message ?: it.javaClass.simpleName)
+                        message(activity, "NDK setup failed", "${it.javaClass.simpleName}: ${it.message.orEmpty()}")
                     }
                 }.onFailure { android.util.Log.e("XedClangd", "NDK UI completion failed", it) }
             }

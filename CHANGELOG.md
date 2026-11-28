@@ -1,3 +1,11 @@
+# 1.5.4
+
+- Fix XZ memory budget incompatibility with upstream 256 MiB dictionary, subject to actual available heap.
+- Retain verified archives across extraction/validation failures and verify again before reuse.
+- Persist installation stages and errors, show last status and use official Xed logging.
+- Reduce extraction and cleanup memory churn and stop interrupted probes.
+- Add verified archive reuse and extraction regression tests.
+
 # 1.5.3
 
 - Restore two-way install entry; fetch versions only for online installation.

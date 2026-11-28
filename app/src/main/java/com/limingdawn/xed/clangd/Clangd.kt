@@ -17,7 +17,7 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
     private var clangdServer: ClangdServer? = null
     private val store by lazy {
         NdkStore(File(sandboxHomeDir(context.appContext), ".lsp/limingdawn-clangd"),
-            File(context.appContext.cacheDir, "limingdawn-clangd").apply { mkdirs() })
+            File(context.appContext.cacheDir, "limingdawn-clangd").apply { mkdirs() }) { context.logInfo(it) }
     }
 
     override fun onLoad() {

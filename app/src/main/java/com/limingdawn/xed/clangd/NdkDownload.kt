@@ -84,26 +84,71 @@ internal object NdkDownload {
         val managed = store.managed.apply { mkdirs() }
         require(!Files.isSymbolicLink(managed.toPath()) && managed.canonicalFile.parentFile == store.home.canonicalFile) { "Invalid managed NDK directory" }
         val destination = File(managed, "android-ndk-${asset.version}")
-        if (destination.isDirectory) return store.select(destination, target)
-        require(managed.usableSpace > 2 * asset.size + 1024L*1024*1024) { "Not enough storage; allow at least 1 GB plus the download size" }
+        if (destination.isDirectory) {
+            store.recordInstall("Validating existing ${asset.version}")
+            try {
+                return store.select(destination, target).also {
+                    store.recordInstall("NDK ${asset.version} ready: ${it.root.path}")
+                    runCatching { store.deleteTree(store.partialDirectory(asset.sha256)) }
+                }
+            } catch (e: Exception) {
+                store.recordInstall("Existing NDK validation failed: ${e.javaClass.simpleName}: ${e.message}")
+                throw e
+            }
+        }
+        val partial = store.partialDirectory(asset.sha256)
+        val archive = File(partial, "verified.tar.xz")
+        require(managed.usableSpace > (if (archive.isFile) 0L else 2 * asset.size) + 1024L*1024*1024) {
+            "Not enough storage for the NDK archive and extracted files"
+        }
+        var stage = "Preparing ${asset.version}"
+        fun step(value: String) {
+            stage = value
+            store.recordInstall(value)
+            progress(value)
+        }
         val staging = Files.createTempDirectory(managed.toPath(), ".install-").toFile()
-        val archive = File(staging, "ndk.tar.xz")
         val unpack = File(staging, "unpack").apply { mkdirs() }
         try {
-            val partial = store.partialDirectory(asset.sha256)
+            step("Downloading ${asset.version}")
             RangeDownload.fetch(asset.url, asset.size, asset.sha256, partial, archive, progress)
-            store.deleteTree(partial)
-            progress("Verified. Extracting NDK…")
+            step("Download verified; extracting ${asset.version}")
             extract(archive, unpack, progress)
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
+            step("Checking extracted NDK files")
             val ndk = unpack.listFiles().orEmpty().singleOrNull { it.isDirectory && it.name == destination.name }
                 ?: error("Unexpected NDK archive layout")
             AndroidToolchain(ndk, target, false)
             store.markOnline(ndk, destination.name)
             require(!destination.exists() && ndk.renameTo(destination)) { "Could not move extracted NDK into place" }
-            progress("Validating native clangd…")
-            return store.select(destination, target)
-        } finally { store.deleteTree(staging) }
+            step("Validating native clangd")
+            val selected = store.select(destination, target)
+            step("NDK ${asset.version} ready: ${selected.root.path}")
+            runCatching { store.deleteTree(partial) }
+            return selected
+        } catch (e: Exception) {
+            val detail = "$stage failed: ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            store.recordInstall(detail)
+            throw java.io.IOException(detail, e)
+        } catch (e: LinkageError) {
+            val detail = "$stage failed: ${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            store.recordInstall(detail)
+            throw java.io.IOException(detail, e)
+        } catch (e: OutOfMemoryError) {
+            store.recordInstall("$stage failed: OutOfMemoryError")
+            throw e
+        } finally {
+            runCatching { store.deleteTree(staging) }.onFailure {
+                store.recordInstall("$stage: staging cleanup failed: ${it.message}")
+            }
+        }
+    }
+
+    /** Reserve heap headroom for the host; allow upstream's 256 MiB dictionary. */
+    internal fun decoderLimitKiB(max: Long, allocated: Long, free: Long): Int {
+        val reserve = 48L * 1024 * 1024
+        val available = (max - (allocated - free) - reserve).coerceAtLeast(0)
+        return minOf(320L * 1024, available / 1024).toInt()
     }
 
     internal fun extract(archive: File, destination: File, progress: (String) -> Unit = {}) {
@@ -124,11 +169,17 @@ internal object NdkDownload {
             Files.createDirectories(path.parent)
         }
         var bytes = 0L
+        var written = 0L
         var count = 0
         val copyBuffer = ByteArray(256 * 1024)
         var lastReport = 0L
+        val runtime = Runtime.getRuntime()
+        val limit = decoderLimitKiB(runtime.maxMemory(), runtime.totalMemory(), runtime.freeMemory())
+        progress("Preparing XZ decoder: heap budget ${limit / 1024} MiB")
+        require(limit >= 1024) { "Not enough Java heap to extract NDK; close other Xed projects and retry" }
+        try {
         archive.inputStream().buffered(256 * 1024).use { raw ->
-            TarArchiveInputStream(XZInputStream(raw, 96 * 1024)).use { tar ->
+            TarArchiveInputStream(XZInputStream(raw, limit)).use { tar ->
                 while (true) {
                     if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
                     val entry = tar.nextTarEntry ?: break
@@ -150,18 +201,19 @@ internal object NdkDownload {
                             bytes += entry.size
                             require(entry.size >= 0 && bytes <= 4L*1024*1024*1024) { "Archive too large" }
                             require(!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) { "Duplicate archive file" }
-                            Files.newOutputStream(path).buffered(256 * 1024).use { out ->
+                            Files.newOutputStream(path).use { out ->
                                 while (true) {
                                     if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
                                     val n = tar.read(copyBuffer)
                                     if (n < 0) break
                                     out.write(copyBuffer, 0, n)
+                                    written += n
+                                    val now = System.nanoTime()
+                                    if (now - lastReport >= 500_000_000L) {
+                                        lastReport = now
+                                        progress("Extracting: ${written / 1048576} MiB • $count entries")
+                                    }
                                 }
-                            }
-                            val now = System.nanoTime()
-                            if (now - lastReport >= 500_000_000L) {
-                                lastReport = now
-                                progress("Extracting: ${bytes / 1048576} MiB • $count entries")
                             }
                             if ((entry.mode and 73) != 0) require(path.toFile().setExecutable(true, true)) { "Cannot set executable permission" }
                         }
@@ -169,6 +221,9 @@ internal object NdkDownload {
                     }
                 }
             }
+        }
+        } catch (e: org.tukaani.xz.MemoryLimitException) {
+            throw java.io.IOException("XZ dictionary exceeds available Java heap ($limit KiB decoder budget): ${e.message}. Verified archive retained; close other Xed projects and retry, or use an already extracted NDK.", e)
         }
         for ((path, target) in hardlinks) {
             parents(path)

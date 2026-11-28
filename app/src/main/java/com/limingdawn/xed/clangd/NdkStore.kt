@@ -3,13 +3,37 @@ package com.limingdawn.xed.clangd
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.util.Comparator
+import java.nio.file.FileVisitResult
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.StandardCopyOption
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 
-internal class NdkStore(val home: File, val cache: File) {
+internal class NdkStore(val home: File, val cache: File, private val log: (String) -> Unit = {}) {
     private val selection = File(home, "selection.properties")
+    private val installStatus = File(home, "install-status.txt")
+
+    internal fun recordInstall(message: String) {
+        val detail = "[NDK installer] $message".take(4000)
+        runCatching {
+            home.mkdirs()
+            val tmp = File(home, "install-status.tmp")
+            tmp.writeText(detail)
+            Files.move(tmp.toPath(), installStatus.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        runCatching { log(detail) }
+    }
+
+    internal fun lastInstallStatus(): String = runCatching {
+        installStatus.reader().use { reader ->
+            val buffer = CharArray(4000)
+            val count = reader.read(buffer)
+            if (count <= 0) "" else String(buffer, 0, count)
+        }
+    }.getOrDefault("").ifBlank { "No recorded NDK installation yet." }
+
     val managed = File(home, "ndk")
     internal val installLock = Any()
     private val partials = File(home, "download-parts-v1")
@@ -67,9 +91,17 @@ internal class NdkStore(val home: File, val cache: File) {
     // Do not follow symlinks in an NDK (or in its archive staging directory).
     internal fun deleteTree(file: File) {
         if (!Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return
-        Files.walk(file.toPath()).use { paths ->
-            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-        }
+        Files.walkFileTree(file.toPath(), object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+            override fun postVisitDirectory(dir: Path, exc: java.io.IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
     }
 
     fun clean(uninstallExtension: Boolean = false): Int = synchronized(installLock) { synchronized(this) {
@@ -99,6 +131,9 @@ internal class NdkStore(val home: File, val cache: File) {
         for (linker in listOf(false, true)) {
             val ndk = AndroidToolchain(canonical, target, linker)
             val result = runCatching { probe(ndk) }
+            if (Thread.currentThread().isInterrupted || result.exceptionOrNull() is InterruptedException) {
+                throw java.io.InterruptedIOException("NDK validation cancelled")
+            }
             if (result.isSuccess) {
                 val tmp = File(home, "selection.properties.tmp")
                 Properties().apply {
@@ -116,18 +151,27 @@ internal class NdkStore(val home: File, val cache: File) {
 
     private fun probe(ndk: AndroidToolchain) {
         val output = File.createTempFile("probe-", ".log", cache)
+        var running: Process? = null
         try {
             val process = ProcessBuilder(*ndk.command(home, cache, listOf("--compile_args_from=lsp", "--version")))
                 .redirectErrorStream(true).redirectOutput(output).start()
+            running = process
             if (!process.waitFor(15, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
                 error("clangd version probe timed out")
             }
-            val result = output.bufferedReader().use { it.readText().take(1500) }
+            val result = output.bufferedReader().use { reader ->
+                val buffer = CharArray(1500)
+                val n = reader.read(buffer)
+                if (n < 0) "" else String(buffer, 0, n)
+            }
             require(process.exitValue() == 0 && result.contains("clangd version", ignoreCase = true)) {
                 result.ifBlank { "exit ${process.exitValue()}" }
             }
-        } finally { output.delete() }
+        } finally {
+            running?.let { if (it.isAlive) it.destroyForcibly() }
+            output.delete()
+        }
     }
 
     fun resolvePath(path: String): File {

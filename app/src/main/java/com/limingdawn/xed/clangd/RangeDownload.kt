@@ -37,6 +37,14 @@ internal object RangeDownload {
     fun fetch(url: String, size: Long, sha256: String, directory: File, archive: File, progress: (String) -> Unit) {
         require(size > 0 && sha256.matches(Regex("[0-9a-fA-F]{64}")))
         directory.mkdirs()
+        if (archive.isFile) {
+            progress("Checking previously downloaded archive…")
+            if (verify(archive, size, sha256)) {
+                progress("Verified archive reused; no download needed")
+                return
+            }
+            require(archive.delete()) { "Cannot remove invalid cached archive" }
+        }
         val count = if (size >= 8L * 1024 * 1024) WORKERS else 1
         val parts = (0 until count).map { index ->
             val start = size * index / count
@@ -106,8 +114,9 @@ internal object RangeDownload {
         progress("Verifying SHA-256…")
         val digest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
+        val assembling = File(archive.parentFile, "verified.tar.xz.part")
         try {
-            archive.outputStream().buffered(BUFFER).use { output ->
+            assembling.outputStream().buffered(BUFFER).use { output ->
                 val buffer = ByteArray(BUFFER)
                 for (file in files) file.inputStream().buffered(BUFFER).use { input ->
                     while (true) {
@@ -124,12 +133,26 @@ internal object RangeDownload {
                 files.forEach { it.delete() }
                 throw IOException("NDK SHA-256/size verification failed; corrupted partial data removed")
             }
-            // A verified archive is now available; partial files are no longer needed.
-            directory.listFiles().orEmpty().filter { it.isFile }.forEach { it.delete() }
-        } catch (e: Exception) {
-            archive.delete()
-            throw e
+            java.nio.file.Files.move(assembling.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            directory.listFiles().orEmpty().filter { it.isFile && it != archive && (it.name.startsWith("part-") || it.name == "single") }.forEach { it.delete() }
+        } finally {
+            assembling.delete()
         }
+    }
+
+    internal fun verify(file: File, size: Long, sha256: String): Boolean {
+        if (file.length() != size) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(BUFFER).use { input ->
+            val buffer = ByteArray(BUFFER)
+            while (true) {
+                checkCancelled()
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }.equals(sha256, true)
     }
 
     private fun transfer(url: String, total: Long, start: Long, end: Long, file: File, requireRanges: Boolean, report: (Long) -> Unit) {
