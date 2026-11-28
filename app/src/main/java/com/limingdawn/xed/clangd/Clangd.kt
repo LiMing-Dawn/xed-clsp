@@ -20,13 +20,20 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
             File(context.appContext.cacheDir, "limingdawn-clangd").apply { mkdirs() }) { context.logInfo(it) }
     }
 
-    override fun onLoad() {
+    @Synchronized override fun onLoad() {
         if (clangdServer != null) return
+        context.logInfo("[Clangd] onLoad: registering C/C++ language server")
+        try {
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)
             .map { it.lowercase() }.distinct()
-        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, store)
+        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions) { store }
         LspRegistry.registerServer(server)
         clangdServer = server
+        context.logInfo("[Clangd] onLoad: language server registered")
+        } catch (e: Throwable) {
+            runCatching { context.logError("[Clangd] onLoad failed: ${e.stackTraceToString()}") }
+            throw e
+        }
     }
 
     @Composable override fun SettingsContent() {
@@ -41,7 +48,7 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
         store.clean(uninstallExtension = true)
     }
 
-    override fun onDispose() {
+    @Synchronized override fun onDispose() {
         clangdServer?.let { LspRegistry.unregisterServer(it) }
         clangdServer = null
     }

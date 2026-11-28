@@ -117,7 +117,7 @@ internal object NdkDownload {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
             step("Checking extracted NDK files")
             val ndk = unpack.listFiles().orEmpty().singleOrNull { it.isDirectory && it.name == destination.name }
-                ?: error("Unexpected NDK archive layout")
+                ?: error("Unexpected NDK archive layout; expected ${destination.name}, found ${unpack.listFiles().orEmpty().take(10).joinToString { it.name }}")
             AndroidToolchain(ndk, target, false)
             store.markOnline(ndk, destination.name)
             require(!destination.exists() && ndk.renameTo(destination)) { "Could not move extracted NDK into place" }

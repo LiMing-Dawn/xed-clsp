@@ -12,8 +12,9 @@ import io.github.rosemoe.sora.lsp.requests.Timeouts
 internal class ClangdServer(
     override val icon: Icon?,
     override val supportedExtensions: List<String>,
-    private val store: NdkStore,
+    private val storeProvider: () -> NdkStore,
 ) : LspServer() {
+    private val store: NdkStore get() = storeProvider()
     override val id = "limingdawn-clangd"
     override val languageName = "C/C++"
     override val serverName = "limingdawn-clangd"

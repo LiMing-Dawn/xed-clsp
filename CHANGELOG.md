@@ -1,3 +1,10 @@
+# 1.5.5
+
+- Deduplicate NDK host directory aliases by canonical path; prefer native ARM64 for distinct host toolchains.
+- Report missing toolchain files and unexpected archive layout explicitly.
+- Defer NDK state initialization until needed and log registration failures through Xed's official logger.
+- Add regression tests for upstream symlink layout and missing clangd.
+
 # 1.5.4
 
 - Fix XZ memory budget incompatibility with upstream 256 MiB dictionary, subject to actual available heap.

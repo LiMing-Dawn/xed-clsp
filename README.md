@@ -56,3 +56,7 @@ Online downloads use up to three validated HTTP byte ranges, retain partial data
 ## Post-download diagnostics (1.5.4)
 
 HomuHomu833/android-ndk-custom r30 packages use a 256 MiB LZMA2 dictionary. The previous 96 MiB limit could reject the archive after download. The installer now derives a decoder memory budget from the actual Java heap, preserves a verified archive until successful installation, reports stage-specific failures, and exposes the last recorded installation stage in the setup dialog and Xed extension logs. Low-memory devices may still require a pre-extracted NDK; no Xed security restrictions are disabled. Xed 3.5.1 reports process/network API usage but blocks only restricted APIs; Android native process compatibility is independently validated.
+
+## Host directory aliases and extension startup (1.5.5)
+
+HomuHomu833's rename_host creates linux-arm64 plus a linux-x86_64 compatibility symlink. The resolver now deduplicates canonical directories and prefers native ARM64 if genuinely distinct host directories are present. Missing binaries are reported by name. The language-server registration no longer eagerly creates the NDK store and records onLoad start/success/failure through the official Xed logger. Xed disables an extension if hot-load fails; the screen recording alone does not identify the exception. Security scanning remains enabled.

@@ -34,14 +34,29 @@ internal class AndroidToolchain(val root: File, val target: String, val viaLinke
         val TARGET = Regex("""(?:aarch64-linux-android|armv7a-linux-androideabi|i686-linux-android|x86_64-linux-android)[1-9][0-9]{1,2}""")
 
         fun locate(root: File): File {
-            val candidates = listOf(root) + File(root, "toolchains/llvm/prebuilt").listFiles().orEmpty()
-                .filter { it.isDirectory }.sortedBy { it.name }
-            val valid = candidates.filter {
-                File(it, "bin/clangd").isFile && File(it, "bin/clang").isFile &&
-                    File(it, "bin/clang++").isFile && File(it, "sysroot/usr/include").isDirectory
+            val prebuilt = File(root, "toolchains/llvm/prebuilt")
+            // HomuHomu833 creates linux-x86_64 -> linux-arm64 as a
+            // compatibility alias. Count canonical directories, not names.
+            val candidates = (listOf(root) + prebuilt.listFiles().orEmpty()
+                .filter { it.isDirectory }.sortedBy { it.name })
+                .map { it.canonicalFile }.distinctBy { it.path }
+            val required = listOf("bin/clangd", "bin/clang", "bin/clang++")
+            fun missing(dir: File): List<String> =
+                required.filterNot { File(dir, it).isFile } +
+                    (if (File(dir, "sysroot/usr/include").isDirectory) emptyList() else listOf("sysroot/usr/include"))
+            val valid = candidates.filter { missing(it).isEmpty() }
+            if (valid.size == 1) return valid.single()
+            if (valid.size > 1) {
+                // Prefer the native ARM64 host if a custom NDK also ships
+                // a truly distinct x86/Linux host directory.
+                val native = File(prebuilt, "linux-arm64").canonicalFile
+                if (native in valid) return native
+                error("Multiple distinct toolchains: ${valid.joinToString { it.path }}. Choose a specific prebuilt directory.")
             }
-            require(valid.size == 1) { "Choose the NDK root or one specific prebuilt directory containing clangd, clang and sysroot" }
-            return valid.single().canonicalFile
+            val report = candidates.take(8).joinToString("\n") { dir ->
+                "${dir.path}: missing ${missing(dir).joinToString()}"
+            }
+            error("No usable NDK toolchain found. Choose the NDK root or prebuilt directory.\n$report")
         }
     }
 }
