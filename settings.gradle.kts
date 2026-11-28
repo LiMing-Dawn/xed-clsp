@@ -1,4 +1,14 @@
 pluginManagement {
+    // Resolve the Compose compiler plugin implementation directly from Maven
+    // Central instead of depending on a separate plugin marker artifact.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
+                val version = requested.version ?: error("Compose compiler version must be specified")
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$version")
+            }
+        }
+    }
     repositories {
         google()
         mavenCentral()

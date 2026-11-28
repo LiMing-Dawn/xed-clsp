@@ -59,6 +59,19 @@ jobs:
         run: |
           grep -F -- '--compile_args_from=lsp' app/src/main/java/com/limingdawn/xed/clangd/ClangdServer.kt
           test ! -e app/src/main/java/com/limingdawn/xed/clangd/CompilationDatabase.kt
+      - name: Resolve Gradle plugins
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x gradlew
+          # Retry configuration only, not the actual compilation or unit tests.
+          for attempt in 1 2 3; do
+            if ./gradlew :app:help --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
       - name: Run parser unit tests
         if: matrix.variant == 'Debug'
         env:
