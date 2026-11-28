@@ -1,3 +1,10 @@
+# 1.4.4
+
+- Adapt worker count and preamble storage to device memory, and prioritize interactive work over background indexing.
+- Use clangd automatic completion parser mode for cold starts.
+- Avoid resending unchanged compile commands in a live session; retain updates when build config changes.
+- Add runtime-profile and command deduplication regression tests.
+
 # 1.4.3
 
 - Use per-server 15-second request timeouts for large native AST initialization.

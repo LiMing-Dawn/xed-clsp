@@ -23,6 +23,10 @@ internal class CompileCommandStream(
     private var remaining = 0
     private var suffix = 0
     private val gson = Gson()
+    // Avoid resending identical commands within one live clangd process.
+    private val sentCommands = object : LinkedHashMap<String, List<String>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?): Boolean = size > 512
+    }
 
     @Synchronized
     override fun write(b: Int) {
@@ -96,6 +100,8 @@ internal class CompileCommandStream(
         val isC = file.extension == "c" || (file.extension == "h" && language == "c")
         val compiler = if (isC) "clang" else "clang++"
         val command = listOf(compiler) + flags + listOf("-c", file.path)
+        if (sentCommands[file.path] == command) return null
+        sentCommands[file.path] = command
         log("[limingdawn-clangd] Build configuration: ${flags.size / 2} include paths for ${file.path}")
         flags.chunked(2).forEach { log("[limingdawn-clangd] " + it.joinToString(" ")) }
         if (flags.isEmpty()) log("[limingdawn-clangd] No supported include declarations resolved; using compiler defaults")

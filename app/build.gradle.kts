@@ -16,8 +16,8 @@ android {
         applicationId = "com.limingdawn.xed.clangd"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.4.3"
+        versionCode = 11
+        versionName = "1.4.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

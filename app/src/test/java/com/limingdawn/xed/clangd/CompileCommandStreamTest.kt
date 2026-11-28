@@ -50,4 +50,30 @@ class CompileCommandStreamTest {
         stream.write(original)
         assertTrue(original.contentEquals(out.toByteArray()))
     }
+
+    @Test fun unchangedReopenedDocumentDoesNotResendCommand() {
+        val root = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val file = File(root, "test.cpp")
+            val open = frame("""{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${file.toURI()}","languageId":"cpp","version":1,"text":""}}}""")
+            val close = frame("""{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"${file.toURI()}"}}}""")
+            val out = ByteArrayOutputStream()
+            val logs = mutableListOf<String>()
+            val stream = CompileCommandStream(out, root) { logs.add(it) }
+            stream.write(open)
+            val firstSize = out.size()
+            assertTrue(firstSize > open.size)
+            stream.write(close)
+            stream.write(open)
+            assertTrue((close + open).contentEquals(out.toByteArray().copyOfRange(firstSize, out.size())))
+            assertEquals(1, logs.count { it.contains("Build configuration:") })
+            File(root, "inc").mkdirs()
+            File(root, "CMakeLists.txt").writeText("include_directories(inc)\n")
+            val previous = out.size()
+            stream.write(close)
+            stream.write(open)
+            assertTrue(out.size() - previous > close.size + open.size)
+            assertEquals(2, logs.count { it.contains("Build configuration:") })
+        } finally { root.deleteRecursively() }
+    }
 }

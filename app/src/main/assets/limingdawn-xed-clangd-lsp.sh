@@ -20,11 +20,35 @@ select_binary() {
     return 1
 }
 
+# Keep interactive AST work responsive on mobile devices. MemAvailable is
+# a host-wide heuristic, not a guarantee about the Android process limit.
+runtime_profile() {
+    local cores="$1" available="$2" workers pch=disk
+    [[ "$cores" =~ ^[1-9][0-9]{0,3}$ ]] || cores=2
+    [[ "$available" =~ ^[0-9]{1,12}$ ]] || available=0
+    workers=$(( cores < 4 ? cores : 4 ))
+    if (( available < 1048576 && workers > 2 )); then workers=2; fi
+    if (( available >= 2097152 )); then pch=memory; fi
+    printf '%s %s\n' "$workers" "$pch"
+}
+
+# Deterministic test entry point; does not start clangd or touch the sandbox.
+if [[ "${1:-}" == --runtime-profile ]]; then
+    runtime_profile "${2:-2}" "${3:-0}"
+    exit 0
+fi
+
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.3] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[limingdawn-clangd 1.4.3] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.4.4] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.4.4] Selected $binary" >&2
     # Use only LSP-supplied compile flags, never on-disk compilation databases.
-    exec "$binary" --compile_args_from=lsp --background-index --enable-config --fallback-style=LLVM
+    cores="$(nproc 2>/dev/null || echo 2)"
+    available="$(awk '$1 == "MemAvailable:" {print $2; exit}' /proc/meminfo 2>/dev/null || true)"
+    read -r workers pch < <(runtime_profile "$cores" "$available")
+    echo "[limingdawn-clangd] Performance profile: workers=$workers pch=$pch available_kib=${available:-unknown}" >&2
+    exec "$binary" --compile_args_from=lsp --background-index \
+        --background-index-priority=background -j="$workers" --pch-storage="$pch" \
+        --completion-parse=auto --enable-config --fallback-style=LLVM
 fi
 
 if [[ "${1:-}" == --diagnose ]]; then

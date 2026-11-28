@@ -56,6 +56,11 @@ jobs:
           bash -n app/src/main/assets/limingdawn-xed-clangd-lsp.sh
           sh -n compileDebug
           sh -n compileRelease
+          launcher=app/src/main/assets/limingdawn-xed-clangd-lsp.sh
+          test "$(bash "$launcher" --runtime-profile 8 3145728)" = "4 memory"
+          test "$(bash "$launcher" --runtime-profile 8 524288)" = "2 disk"
+          test "$(bash "$launcher" --runtime-profile 1 3145728)" = "1 memory"
+          test "$(bash "$launcher" --runtime-profile unknown unknown)" = "2 disk"
       - name: Verify LSP-only compile command mode
         run: |
           grep -F -- '--compile_args_from=lsp' app/src/main/assets/limingdawn-xed-clangd-lsp.sh
