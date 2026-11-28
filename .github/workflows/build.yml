@@ -108,13 +108,19 @@ jobs:
               with zipfile.ZipFile(io.BytesIO(apk)) as packaged:
                   entry = b"Lcom/limingdawn/xed/clsp/Clsp;"
                   entry_found = False
+                  class_count = 0
+                  dex_bytes = 0
+                  tar_found = False
+                  xz_found = False
                   for name in packaged.namelist():
                       if not (name.startswith("classes") and name.endswith(".dex")):
                           continue
                       dex = packaged.read(name)
+                      dex_bytes += len(dex)
                       def u32(off): return struct.unpack_from("<I", dex, off)[0]
                       strings, types = u32(60), u32(68)
                       count, defs = u32(96), u32(100)
+                      class_count += count
                       for index in range(count):
                           typ = u32(defs + index * 32)
                           ptr = u32(strings + 4 * u32(types + typ * 4))
@@ -122,8 +128,13 @@ jobs:
                           ptr += 1
                           descriptor = dex[ptr:dex.index(0, ptr)]
                           entry_found |= descriptor == entry
+                          tar_found |= descriptor == b'Lorg/apache/commons/compress/archivers/tar/TarArchiveInputStream;'
+                          xz_found |= descriptor == b'Lorg/tukaani/xz/XZInputStream;'
+                          assert not descriptor.startswith(b'Lorg/apache/commons/compress/archivers/sevenz/'), descriptor
                           assert not descriptor.startswith((b"Lkotlin/", b"Lkotlinx/coroutines/")), descriptor
                   assert entry_found, "Missing extension entry class"
+                  assert tar_found and xz_found, "Missing TAR/XZ reader"
+                  print(f"APK bytes={len(apk)}, DEX bytes={dex_bytes}, classes={class_count}")
               print("Verified APK contains no duplicate Kotlin or coroutine class definitions")
           PY
       - uses: actions/upload-artifact@v7

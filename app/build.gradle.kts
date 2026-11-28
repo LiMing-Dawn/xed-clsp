@@ -17,8 +17,8 @@ android {
         applicationId = "com.limingdawn.xed.clsp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -26,8 +26,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     buildTypes {
+        // Ordinary dependency shrinking in both packaged variants; no renaming or optimization.
+        configureEach {
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
+        }
         release {
-            isMinifyEnabled = false
             // Xed imports the APK from the extension archive. Use the local debug key
             // for test artifacts; do not publish a production signing key.
             signingConfig = signingConfigs.getByName("debug")

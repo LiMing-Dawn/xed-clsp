@@ -50,3 +50,7 @@ Official publishing instructions: [Xed documentation](https://xed-editor.github.
 ## Maintainer
 
 [LiMing-Dawn](https://github.com/LiMing-Dawn). See [NOTICE](NOTICE) for historical attribution and licensing notes.
+
+### Security review and package size
+
+CLSP downloads NDK archives from the documented upstream and starts a selected clangd executable. Xed may report these network and process operations during installation. The extension does not disable or modify Xed's security scanner. Both build variants use ordinary dependency shrinking without obfuscation; CI reports DEX size and verifies that the unused 7z implementation is not packaged. See [scanner notes](docs/xed-security-scan.md).

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+- Enable ordinary dependency shrinking in Debug and Release packages, without obfuscation or optimization of extension code.
+- Validate package contents and report DEX class counts and size in CI.
+- Document Xed 3.5.1 scanner and report-dialog performance issues and the remaining legitimate network/process findings.
+- Preserve the device-verified 1.0.2 C/C++ path mapping and diagnostics.
+
 ## 1.0.2
 
 - Map client document URIs explicitly before clangd receives them, including Java single-slash file URIs.
