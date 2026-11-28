@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- Map client document URIs explicitly before clangd receives them, including Java single-slash file URIs.
+- Keep source text intact and recalculate LSP frame lengths after mapping.
+- Ensure document and in-memory compilation-command identities agree; retain clangd reverse URI mapping for responses.
+
 ## 1.0.1
 
 - Probe project-directory visibility in the existing Xed sandbox before LSP startup.

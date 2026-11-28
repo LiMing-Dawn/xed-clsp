@@ -2,7 +2,7 @@
   "id": "com.limingdawn.xed.clsp",
   "name": "Xed CLSP",
   "mainClass": "com.limingdawn.xed.clsp.Clsp",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Native Android C/C++ language intelligence powered by clangd and configurable NDK toolchains.",
   "author": {
     "displayName": "LiMing-Dawn",

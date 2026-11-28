@@ -71,8 +71,20 @@ internal class CompileCommandStream(
                         sink.write("Content-Length: ${encoded.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
                         sink.write(encoded)
                     }
-                    sink.write(header.toByteArray())
-                    sink.write(data)
+                    val mapped = mapping?.let { pathMapping ->
+                        runCatching { LspClientUris.rewrite(data, pathMapping) }.onFailure {
+                            log("[limingdawn-clsp] URI mapping error: " + (it.message ?: it.javaClass.simpleName))
+                        }.getOrNull()
+                    }
+                    if (mapped == null) {
+                        sink.write(header.toByteArray())
+                        sink.write(data)
+                    } else {
+                        val updatedHeader = header.toString("US-ASCII").replace(
+                            Regex("(?im)^Content-Length:[^\\r\\n]*"), "Content-Length: ${mapped.size}")
+                        sink.write(updatedHeader.toByteArray(Charsets.US_ASCII))
+                        sink.write(mapped)
+                    }
                     header.reset()
                     body = null
                     suffix = 0
@@ -109,6 +121,7 @@ internal class CompileCommandStream(
         if (sentCommands[file.path] == command) return null
         sentCommands[file.path] = command
         val includeCount = flags.count { it in setOf("-I", "-isystem", "-iquote") }
+        if (serverFile != file.path) log("[limingdawn-clsp] Document URI: $uri -> ${LspClientUris.mapUri(uri.toString(), mapping!!)}; compile key=$serverFile")
         log("[limingdawn-clsp] Build configuration: ${includeCount} include paths for ${file.path}")
         var index = 0
         while (index < flags.size) {
