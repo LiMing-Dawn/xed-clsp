@@ -95,15 +95,21 @@ internal class CompileCommandStream(
         if (uri.scheme != "file") return null
         val file = File(uri).absoluteFile
         val parent = file.parentFile ?: return null
-        val flags = BuildIncludes.flags(parent, projectRoot)
         val language = doc.get("languageId")?.asString.orEmpty()
         val isC = file.extension == "c" || (file.extension == "h" && language == "c")
+        val flags = BuildIncludes.flags(parent, projectRoot, isC)
         val compiler = if (isC) "clang" else "clang++"
         val command = listOf(compiler) + flags + listOf("-c", file.path)
         if (sentCommands[file.path] == command) return null
         sentCommands[file.path] = command
-        log("[limingdawn-clangd] Build configuration: ${flags.size / 2} include paths for ${file.path}")
-        flags.chunked(2).forEach { log("[limingdawn-clangd] " + it.joinToString(" ")) }
+        val includeCount = flags.count { it in setOf("-I", "-isystem", "-iquote") }
+        log("[limingdawn-clangd] Build configuration: ${includeCount} include paths for ${file.path}")
+        var index = 0
+        while (index < flags.size) {
+            val flag = flags[index++]
+            val detail = if (flag in setOf("-I", "-isystem", "-iquote")) flag + " " + flags[index++] else flag
+            log("[limingdawn-clangd] $detail")
+        }
         if (flags.isEmpty()) log("[limingdawn-clangd] No supported include declarations resolved; using compiler defaults")
         return mapOf(
             "jsonrpc" to "2.0",

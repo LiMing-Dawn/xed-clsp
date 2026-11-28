@@ -1,3 +1,10 @@
+# 1.4.5
+
+- Resolve deferred Android.mk include variables and explicitly requested submodule build files.
+- Support CMake BUILD_INTERFACE paths, explicit definitions and language standards.
+- Include resolved compiler flags in LSP commands and runtime logs.
+- Add compiler-backed nested-header regression test.
+
 # 1.4.4
 
 - Adapt worker count and preamble storage to device memory, and prioritize interactive work over background indexing.
