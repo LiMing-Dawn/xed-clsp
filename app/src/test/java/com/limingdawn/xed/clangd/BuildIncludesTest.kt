@@ -44,4 +44,17 @@ class BuildIncludesTest {
             assertEquals(emptyList<String>(), BuildIncludes.flags(root))
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun existingDatabaseDoesNotOverrideDeclaredIncludes() {
+        val root = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val declared = File(root, "declared").apply { mkdirs() }
+            File(root, "unrelated").mkdirs()
+            File(root, "CMakeLists.txt").writeText("include_directories(declared)\n")
+            File(root, "compile_commands.json").writeText(
+                """[{"directory":".","file":"a.cpp","arguments":["clang++","-Iunrelated","a.cpp"]}]"""
+            )
+            assertEquals(listOf("-I", declared.canonicalPath), BuildIncludes.flags(root))
+        } finally { root.deleteRecursively() }
+    }
 }

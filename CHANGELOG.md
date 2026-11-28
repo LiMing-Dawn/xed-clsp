@@ -1,3 +1,11 @@
+# 1.4.1
+
+- Remove filesystem compilation database discovery and select clangd LSP-only compile argument mode.
+- Use build-file include flags regardless of existing compilation database files.
+- Retain compiler standard headers and optional manual clangd config.
+- Remove standalone check-file launcher mode because it bypasses LSP initialization flags.
+- Fix Release CI task selection: parser tests run in Debug; both variants package normally.
+
 # 1.4.0
 
 - Read explicit Android.mk and CMakeLists.txt include declarations for clangd fallback flags; no recursive header directory guessing.

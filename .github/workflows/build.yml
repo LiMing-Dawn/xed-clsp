@@ -56,12 +56,21 @@ jobs:
           bash -n app/src/main/assets/limingdawn-xed-clangd-lsp.sh
           sh -n compileDebug
           sh -n compileRelease
+      - name: Verify LSP-only compile command mode
+        run: |
+          grep -F -- '--compile_args_from=lsp' app/src/main/assets/limingdawn-xed-clangd-lsp.sh
+          test ! -e app/src/main/java/com/limingdawn/xed/clangd/CompilationDatabase.kt
+      - name: Run parser unit tests
+        if: matrix.variant == 'Debug'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Build extension
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:test${{ matrix.variant }}UnitTest :app:buildExtension${{ matrix.variant }} --stacktrace
+          ./gradlew :app:buildExtension${{ matrix.variant }} --stacktrace
       - name: Validate extension archive
         run: |
           python3 - <<'PY'
