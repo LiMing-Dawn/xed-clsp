@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Probe project-directory visibility in the existing Xed sandbox before LSP startup.
+- Use a verified shared-storage alias when available and map compile-command paths consistently with clangd URI mapping.
+- Report inaccessible project paths explicitly and correct the runtime version label.
+
 ## 1.0.0
 
 Initial Xed CLSP release.

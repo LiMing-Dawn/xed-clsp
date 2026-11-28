@@ -12,13 +12,12 @@ import java.io.OutputStream
 
 /** Use the host's process lifecycle and logging; add per-document build flags. */
 internal class ProjectConnection(
-    command: Array<String>,
+    private val command: Array<String>,
     instance: LspServerInstance,
     private val androidToolchain: AndroidToolchain,
     private val store: NdkStore,
 ) : BaseLspConnectionProvider(instance) {
-    private val delegate: BaseLspConnectionProvider = if (androidToolchain.viaSandbox)
-        ProcessConnection(command, instance) else AndroidProcessConnection(command, instance)
+    private var delegate: BaseLspConnectionProvider? = null
     private val root = File(instance.projectRoot.getAbsolutePath())
     @Volatile private var configuredOutput: OutputStream? = null
     @Volatile private var observedInput: InputStream? = null
@@ -26,12 +25,12 @@ internal class ProjectConnection(
     override val inputStream: InputStream get() = observedInput ?: error("Process not running")
     override val outputStream: OutputStream
         get() = configuredOutput ?: error("Process not running")
-    override val isClosed: Boolean get() = delegate.isClosed
+    override val isClosed: Boolean get() = delegate?.isClosed ?: true
 
     override fun start() = synchronized(store) {
-        if (configuredOutput != null && !delegate.isClosed) return
+        if (configuredOutput != null && !isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clsp 1.5.6] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clsp 1.0.1] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         val selected = store.selected()
         check(selected != null && selected.root == androidToolchain.root &&
             selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker &&
@@ -40,11 +39,17 @@ internal class ProjectConnection(
         }
         store.registerConnection(this, ::close)
         try {
-        delegate.start()
-        observedInput = DiagnosticStream(delegate.inputStream) { line ->
+        val log: (String) -> Unit = { line -> instance.addLog(LspLogEntry(MessageSource.Runtime, null, line)) }
+        val mapping = if (androidToolchain.viaSandbox) SandboxProjectPaths.resolve(root, log) else null
+        val args = if (mapping != null) command + mapping.argument else command
+        val connection = if (androidToolchain.viaSandbox) ProcessConnection(args, instance)
+            else AndroidProcessConnection(args, instance)
+        delegate = connection
+        connection.start()
+        observedInput = DiagnosticStream(connection.inputStream) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
-        configuredOutput = CompileCommandStream(delegate.outputStream, root, androidToolchain) { line ->
+        configuredOutput = CompileCommandStream(connection.outputStream, root, androidToolchain, mapping) { line ->
             instance.addLog(LspLogEntry(MessageSource.Runtime, null, line))
         }
         } catch (e: Throwable) {
@@ -57,7 +62,7 @@ internal class ProjectConnection(
     override fun close() = synchronized(store) {
         configuredOutput = null
         observedInput = null
-        try { delegate.close() } finally { store.unregisterConnection(this) }
+        try { delegate?.close() } finally { delegate = null; store.unregisterConnection(this) }
         Unit
     }
 }

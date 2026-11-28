@@ -17,6 +17,7 @@ internal class CompileCommandStream(
     private val sink: OutputStream,
     private val projectRoot: File,
     private val androidToolchain: AndroidToolchain? = null,
+    private val mapping: ProjectPathMapping? = null,
     private val log: (String) -> Unit,
 ) : OutputStream() {
     private val header = ByteArrayOutputStream()
@@ -98,10 +99,13 @@ internal class CompileCommandStream(
         val parent = file.parentFile ?: return null
         val language = doc.get("languageId")?.asString.orEmpty()
         val isC = file.extension == "c" || (file.extension == "h" && language == "c")
-        val flags = BuildIncludes.flags(parent, projectRoot, isC) +
+        val projectFlags = BuildIncludes.flags(parent, projectRoot, isC)
+        val flags = (mapping?.mapIncludeFlags(projectFlags) ?: projectFlags) +
             androidToolchain?.flags(isC).orEmpty()
+        val serverFile = mapping?.toServer(file.path) ?: file.path
+        val serverParent = mapping?.toServer(parent.path) ?: parent.path
         val compiler = androidToolchain?.compiler(isC) ?: if (isC) "clang" else "clang++"
-        val command = listOf(compiler) + flags + listOf("-c", file.path)
+        val command = listOf(compiler) + flags + listOf("-c", serverFile)
         if (sentCommands[file.path] == command) return null
         sentCommands[file.path] = command
         val includeCount = flags.count { it in setOf("-I", "-isystem", "-iquote") }
@@ -117,8 +121,8 @@ internal class CompileCommandStream(
             "jsonrpc" to "2.0",
             "method" to "workspace/didChangeConfiguration",
             "params" to mapOf("settings" to mapOf(
-                "compilationDatabaseChanges" to mapOf(file.path to mapOf(
-                    "workingDirectory" to parent.path,
+                "compilationDatabaseChanges" to mapOf(serverFile to mapOf(
+                    "workingDirectory" to serverParent,
                     "compilationCommand" to command,
                 ))
             ))
