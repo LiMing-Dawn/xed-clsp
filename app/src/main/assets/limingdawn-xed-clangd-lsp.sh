@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export LC_ALL=C
-INSTALL_DIR="$HOME/.lsp/clangd"
+INSTALL_DIR="$HOME/.lsp/limingdawn-clangd"
 
 # Compare actual installed executables inside the same PRoot used by the LSP.
 # Do not launch a separate package manager or print anything to stdout in serve mode.
@@ -21,8 +21,8 @@ select_binary() {
 }
 
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[xed-clangd 1.2.1] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[xed-clangd 1.2.1] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.3.0] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.3.0] Selected $binary" >&2
     exec "$binary" --background-index --enable-config --fallback-style=LLVM
 fi
 
@@ -67,14 +67,10 @@ install_or_update() {
 case "${1:-}" in
     --uninstall)
         info 'Uninstalling clangd language server...'
-        binary=/usr/bin/clangd
-        if [[ -f "$INSTALL_DIR/binary" ]]; then read -r binary < "$INSTALL_DIR/binary"; fi
-        if [[ "$binary" =~ ^/usr/bin/clangd(-[0-9]+)?$ ]]; then
-            apt remove -y "${binary##*/}"
-        fi
+        # The Ubuntu apt packages are shared with other extensions. Do not remove them.
         rm -f "$INSTALL_DIR/installed" "$INSTALL_DIR/binary" "$INSTALL_DIR/installer-revision"
         rmdir "$INSTALL_DIR" 2>/dev/null || true
-        info 'clangd uninstalled successfully.'
+        info 'Extension registration removed; shared clangd packages retained.'
         ;;
     --update|"") install_or_update ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;

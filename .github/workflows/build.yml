@@ -53,7 +53,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Validate shell scripts
         run: |
-          bash -n app/src/main/assets/clangd-lsp.sh
+          bash -n app/src/main/assets/limingdawn-xed-clangd-lsp.sh
           sh -n compileDebug
           sh -n compileRelease
       - name: Build extension
@@ -69,12 +69,13 @@ jobs:
           variant = "${{ matrix.variant }}".lower()
           files = list(pathlib.Path("output", variant).glob("*.xed"))
           assert len(files) == 1, files
+          assert files[0].name == 'com.limingdawn.xed.clangd.xed'
           with zipfile.ZipFile(files[0]) as archive:
               assert archive.testzip() is None
               assert {"extension.apk", "manifest.json", "icon.png"}.issubset(archive.namelist())
               manifest = json.loads(archive.read("manifest.json"))
-              assert manifest["mainClass"] == "com.pnthr.clangd.Clangd"
-              assert manifest["id"] == "com.pnthr.clangd"
+              assert manifest["mainClass"] == "com.limingdawn.xed.clangd.Clangd"
+              assert manifest["id"] == "com.limingdawn.xed.clangd"
               assert archive.read("extension.apk").startswith(b"PK")
           PY
       - uses: actions/upload-artifact@v7

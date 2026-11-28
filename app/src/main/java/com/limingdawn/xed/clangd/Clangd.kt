@@ -1,4 +1,4 @@
-package com.pnthr.clangd
+package com.limingdawn.xed.clangd
 
 import androidx.annotation.Keep
 import com.rk.extension.ExtensionAPI
@@ -15,8 +15,8 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
 
     override fun onLoad() {
         if (clangdServer != null) return
-        val script = File(persistentTempDir(context.appContext), "xed-clangd-lsp.sh")
-        context.assets.open("clangd-lsp.sh").use { input ->
+        val script = File(persistentTempDir(context.appContext), "limingdawn-xed-clangd-lsp.sh")
+        context.assets.open("limingdawn-xed-clangd-lsp.sh").use { input ->
             script.outputStream().use { output -> input.copyTo(output) }
         }
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)

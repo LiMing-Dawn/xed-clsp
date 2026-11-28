@@ -1,4 +1,4 @@
-package com.pnthr.clangd
+package com.limingdawn.xed.clangd
 
 import java.io.File
 

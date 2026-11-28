@@ -19,7 +19,7 @@ JDK 21, Android SDK platform 37, Gradle wrapper. Build the extension using:
 
 The .xed archives are in output/debug and output/release. The build downloads the current official SDK and verifies its published SHA-256 digest. Both variants are CI artifacts; no automatic release publication.
 
-Original extension ID and author are retained for compatibility.
+Original author attribution is retained. Since 1.3.0, this fork has its own Android package, extension ID (`com.limingdawn.xed.clangd`), LSP server ID/name (`limingdawn-clangd`), launcher and installation state. Install it as a new extension; it does not replace the original. Disable the original C/C++ server to avoid duplicate LSP sessions and diagnostics. Ubuntu clangd packages are shared, so uninstalling this fork only clears its own registration state, not the apt packages. The original extension's uninstaller may still remove shared packages. Reinstall the fork's language server if needed.
 
 
 ## Android NDK projects and troubleshooting
@@ -71,12 +71,12 @@ docs/xed-3.5.1-restart.md. Until the host is corrected, fully close and reopen
 Xed to recreate the LSP connection.
 
 
-### 1.2.1 runtime troubleshooting
+### Runtime troubleshooting
 
-Update the extension, then use the language server manager's update action.
+Install the renamed extension, then use the language server manager's install or update action.
 Updating the extension alone does not install Linux packages. Fully close
 Xed and reopen the project afterwards. A fresh log should contain
-`[xed-clangd 1.2.1] Selected /usr/bin/clangd-<version>` (or the unversioned
+`[limingdawn-clangd 1.3.0] Selected /usr/bin/clangd-<version>` (or the unversioned
 binary if that is all the sandbox has). The launcher does not install packages
 while an LSP session starts.
 

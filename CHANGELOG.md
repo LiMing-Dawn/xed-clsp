@@ -1,3 +1,9 @@
+# 1.3.0
+
+- Assign independent Android package, extension ID, Kotlin namespace, LSP ID/name and installation state.
+- Retain upstream attribution and shared sandbox packages on uninstall.
+- Update CI archive identity validation.
+
 # 1.2.1
 
 - Resolve the highest usable installed clangd binary inside Xed's Linux sandbox at launch, with a versioned stderr marker.

@@ -10,14 +10,14 @@ plugins {
 }
 
 android {
-    namespace = "com.pnthr.clangd"
+    namespace = "com.limingdawn.xed.clangd"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.pnthr.clangd"
+        applicationId = "com.limingdawn.xed.clangd"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -99,7 +99,7 @@ fun registerPackageTask(variant: String) {
     val apkDir = layout.buildDirectory.dir("outputs/apk/$variant")
     tasks.register<Zip>("buildExtension$capitalized") {
         dependsOn("assemble$capitalized")
-        archiveFileName.set("com.pnthr.clangd.xed")
+        archiveFileName.set("com.limingdawn.xed.clangd.xed")
         destinationDirectory.set(rootProject.layout.projectDirectory.dir("output/$variant"))
         from(apkDir) {
             include("*.apk")

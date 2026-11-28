@@ -1,4 +1,4 @@
-package com.pnthr.clangd
+package com.limingdawn.xed.clangd
 
 import android.content.Context
 import com.rk.exec.isTerminalInstalled
@@ -14,12 +14,12 @@ class ClangdServer(
     override val supportedExtensions: List<String>,
     override val installScript: File,
 ) : ScriptedLspServer() {
-    override val id = "clangd"
+    override val id = "limingdawn-clangd"
     override val languageName = "C/C++"
-    override val serverName = "clangd"
-    override val installId = "clangd language server"
+    override val serverName = "limingdawn-clangd"
+    override val installId = "LiMing-Dawn clangd language server"
 
-    private fun stateDir(context: Context) = File(sandboxHomeDir(context), ".lsp/clangd")
+    private fun stateDir(context: Context) = File(sandboxHomeDir(context), ".lsp/limingdawn-clangd")
 
     override suspend fun isInstalled(context: Context): Boolean =
         isTerminalInstalled() && File(stateDir(context), "installed").isFile
