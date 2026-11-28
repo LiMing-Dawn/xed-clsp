@@ -1,0 +1,22 @@
+{
+  "id": "com.pnthr.clangd",
+  "name": "Clangd LSP",
+  "mainClass": "com.pnthr.clangd.Clangd",
+  "version": "1.1.0",
+  "description": "C/C++ language server (clangd) support for Xed-Editor",
+  "author": {
+    "displayName": "pnthr",
+    "github": "pnthrr"
+  },
+  "license": "MIT",
+  "tags": [
+    "c",
+    "cpp",
+    "lsp"
+  ],
+  "minAppVersion": 114,
+  "maxAppVersion": null,
+  "repository": "https://github.com/LiMing-Dawn/xed-clangd",
+  "$schema": "https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json",
+  "type": "extension"
+}
