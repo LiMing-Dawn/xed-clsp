@@ -1,6 +1,9 @@
 package com.limingdawn.xed.clangd
 
 import java.io.File
+import com.rk.exec.isTerminalInstalled
+import com.rk.exec.ubuntuProcess
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.FileVisitResult
@@ -118,7 +121,7 @@ internal class NdkStore(val home: File, val cache: File, private val log: (Strin
 
     fun selected(): AndroidToolchain? = runCatching {
         val p = Properties().apply { selection.inputStream().use { load(it) } }
-        AndroidToolchain(File(p.getProperty("root")), p.getProperty("target"), p.getProperty("linker") == "true")
+        AndroidToolchain(File(p.getProperty("root")), p.getProperty("target"), p.getProperty("linker") == "true", p.getProperty("sandbox") == "true")
     }.getOrNull()
 
     @Synchronized fun select(path: File, target: String): AndroidToolchain {
@@ -127,9 +130,16 @@ internal class NdkStore(val home: File, val cache: File, private val log: (Strin
         home.mkdirs()
         cache.mkdirs()
         val canonical = path.canonicalFile
-        var last = ""
-        for (linker in listOf(false, true)) {
-            val ndk = AndroidToolchain(canonical, target, linker)
+        val native = AndroidToolchain(canonical, target, false)
+        val elf = AndroidToolchain.elfType(native.clangd)
+        val candidates = mutableListOf(native)
+        // Android's linker accepts ET_DYN, not static ET_EXEC.
+        if (elf == AndroidToolchain.ET_DYN) candidates.add(AndroidToolchain(canonical, target, true))
+        val sandboxAvailable = runCatching { isTerminalInstalled() }.getOrDefault(false)
+        if (sandboxAvailable) candidates.add(AndroidToolchain(canonical, target, false, true))
+        val errors = mutableListOf<String>()
+        for (ndk in candidates) {
+            recordInstall("Validating clangd: ELF type $elf, ${ndk.launchMode}")
             val result = runCatching { probe(ndk) }
             if (Thread.currentThread().isInterrupted || result.exceptionOrNull() is InterruptedException) {
                 throw java.io.InterruptedIOException("NDK validation cancelled")
@@ -139,38 +149,63 @@ internal class NdkStore(val home: File, val cache: File, private val log: (Strin
                 Properties().apply {
                     setProperty("root", canonical.path)
                     setProperty("target", target)
-                    setProperty("linker", linker.toString())
+                    setProperty("linker", ndk.viaLinker.toString())
+                    setProperty("sandbox", ndk.viaSandbox.toString())
                 }.let { props -> tmp.outputStream().use { props.store(it, null) } }
                 Files.move(tmp.toPath(), selection.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                recordInstall("clangd validated via ${ndk.launchMode}")
                 return ndk
             }
-            last = result.exceptionOrNull()?.message.orEmpty()
+            val failure = "${ndk.launchMode}: ${result.exceptionOrNull()?.message.orEmpty()}"
+            errors.add(failure)
+            recordInstall(failure)
         }
-        error("NDK clangd cannot run in Xed: $last. Use an Android ARM64 build in a readable executable location.")
+        val advice = if (!sandboxAvailable && elf == AndroidToolchain.ET_EXEC)
+            "\nThis is a static ET_EXEC build. Android may prohibit direct execution from app data. A compatible native build or Xed's already configured terminal sandbox is required. No additional packages were installed."
+        else "\nUse a compatible Android ARM64 build."
+        error("NDK clangd cannot run in Xed (ELF type $elf):\n${errors.joinToString("\n")}$advice")
     }
 
     private fun probe(ndk: AndroidToolchain) {
-        val output = File.createTempFile("probe-", ".log", cache)
-        var running: Process? = null
+        val args = ndk.command(home, cache, listOf("--compile_args_from=lsp", "--version"))
+        val process = if (ndk.viaSandbox) {
+            // Reuse the host's public sandbox API, never install another runtime.
+            runBlocking { ubuntuProcess(command = args.toList()) }
+        } else ProcessBuilder(*args).start()
+        val stdout = java.io.ByteArrayOutputStream(2048)
+        val stderr = java.io.ByteArrayOutputStream(2048)
+        fun drain(input: java.io.InputStream, output: java.io.ByteArrayOutputStream) = Thread {
+            runCatching {
+                input.use {
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        val n = it.read(buffer)
+                        if (n < 0) break
+                        synchronized(output) {
+                            val keep = minOf(n, 4096 - output.size())
+                            if (keep > 0) output.write(buffer, 0, keep)
+                        }
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
         try {
-            val process = ProcessBuilder(*ndk.command(home, cache, listOf("--compile_args_from=lsp", "--version")))
-                .redirectErrorStream(true).redirectOutput(output).start()
-            running = process
-            if (!process.waitFor(15, TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-                error("clangd version probe timed out")
-            }
-            val result = output.bufferedReader().use { reader ->
-                val buffer = CharArray(1500)
-                val n = reader.read(buffer)
-                if (n < 0) "" else String(buffer, 0, n)
-            }
-            require(process.exitValue() == 0 && result.contains("clangd version", ignoreCase = true)) {
-                result.ifBlank { "exit ${process.exitValue()}" }
+            process.outputStream.close()
+            val out = drain(process.inputStream, stdout)
+            val err = drain(process.errorStream, stderr)
+            if (!process.waitFor(15, TimeUnit.SECONDS)) error("clangd version probe timed out")
+            out.join(1500)
+            err.join(1500)
+            val output = synchronized(stdout) { stdout.toString("UTF-8") } +
+                "\n" + synchronized(stderr) { stderr.toString("UTF-8") }
+            require(process.exitValue() == 0 && output.contains("clangd version", ignoreCase = true)) {
+                output.trim().ifBlank { "exit ${process.exitValue()}" }.take(3000)
             }
         } finally {
-            running?.let { if (it.isAlive) it.destroyForcibly() }
-            output.delete()
+            if (process.isAlive) process.destroyForcibly()
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            runCatching { process.outputStream.close() }
         }
     }
 

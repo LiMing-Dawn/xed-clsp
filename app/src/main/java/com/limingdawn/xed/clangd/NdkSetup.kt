@@ -67,7 +67,7 @@ internal object NdkSetup {
                 val root = store.resolvePath(path.text.toString().trim())
                 val triple = target.text.toString().trim()
                 task(activity, "Checking clangd…", { _ -> store.select(root, triple) }) { selected ->
-                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nClose and reopen Xed to use the selected NDK.")
+                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nExecution: ${selected.launchMode}\nClose and reopen Xed to use the selected NDK.")
                 }
             }.show()
     }
@@ -128,7 +128,7 @@ internal object NdkSetup {
                     return@setPositiveButton
                 }
                 task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }, cancellable = true) { selected ->
-                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nClose and reopen Xed to use the new toolchain.")
+                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nExecution: ${selected.launchMode}\nClose and reopen Xed to use the new toolchain.")
                 }
             }.show()
     }

@@ -1,3 +1,10 @@
+# 1.5.6
+
+- Detect ARM64 ELF executable type; avoid linker64 for static ET_EXEC and reuse the existing Xed sandbox when needed.
+- Record validated execution mode, use it for LSP, and retain all probe errors.
+- Stop bundling host-provided Kotlin/coroutine runtime; validate DEX class definitions in CI.
+- Add ELF header regression test. Security scanning remains unchanged.
+
 # 1.5.5
 
 - Deduplicate NDK host directory aliases by canonical path; prefer native ARM64 for distinct host toolchains.

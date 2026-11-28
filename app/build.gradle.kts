@@ -17,8 +17,8 @@ android {
         applicationId = "com.limingdawn.xed.clangd"
         minSdk = 26
         targetSdk = 37
-        versionCode = 19
-        versionName = "1.5.5"
+        versionCode = 20
+        versionName = "1.5.6"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -94,6 +94,9 @@ dependencies {
     compileOnly(libs.androidx.annotation)
     compileOnly(libs.lsp4j)
     compileOnly(libs.gson)
+    // Xed already provides these exact runtime libraries. Never package a second copy.
+    compileOnly(libs.kotlin.stdlib)
+    compileOnly(libs.kotlinx.coroutines)
     compileOnly(platform(libs.androidx.compose.bom))
     compileOnly(libs.androidx.compose.runtime)
     compileOnly(libs.androidx.compose.ui)
@@ -105,7 +108,17 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.runtime)
     testImplementation(libs.gson)
+    testImplementation(libs.kotlin.stdlib)
+    testImplementation(libs.kotlinx.coroutines)
     testImplementation("junit:junit:4.13.2")
+}
+configurations.configureEach {
+    if (name == "debugRuntimeClasspath" || name == "releaseRuntimeClasspath") {
+        exclude(group = "org.jetbrains.kotlin")
+        exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-core")
+        exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-core-jvm")
+        exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-android")
+    }
 }
 tasks.named("preBuild") { dependsOn(downloadLatestJar) }
 

@@ -86,7 +86,7 @@ jobs:
       - name: Validate extension archive
         run: |
           python3 - <<'PY'
-          import json, pathlib, zipfile
+          import io, json, pathlib, struct, zipfile
           variant = "${{ matrix.variant }}".lower()
           files = list(pathlib.Path("output", variant).glob("*.xed"))
           assert len(files) == 1, files
@@ -97,7 +97,26 @@ jobs:
               manifest = json.loads(archive.read("manifest.json"))
               assert manifest["mainClass"] == "com.limingdawn.xed.clangd.Clangd"
               assert manifest["id"] == "com.limingdawn.xed.clangd"
-              assert archive.read("extension.apk").startswith(b"PK")
+              apk = archive.read("extension.apk")
+              assert apk.startswith(b"PK")
+              # Inspect DEX class definitions, not references: host Kotlin classes
+              # may be referenced but must not be defined in the extension.
+              with zipfile.ZipFile(io.BytesIO(apk)) as packaged:
+                  for name in packaged.namelist():
+                      if not (name.startswith("classes") and name.endswith(".dex")):
+                          continue
+                      dex = packaged.read(name)
+                      def u32(off): return struct.unpack_from("<I", dex, off)[0]
+                      strings, types = u32(60), u32(68)
+                      count, defs = u32(96), u32(100)
+                      for index in range(count):
+                          typ = u32(defs + index * 32)
+                          ptr = u32(strings + 4 * u32(types + typ * 4))
+                          while dex[ptr] & 0x80: ptr += 1
+                          ptr += 1
+                          descriptor = dex[ptr:dex.index(0, ptr)]
+                          assert not descriptor.startswith((b"Lkotlin/", b"Lkotlinx/coroutines/")), descriptor
+              print("Verified APK contains no duplicate Kotlin or coroutine class definitions")
           PY
       - uses: actions/upload-artifact@v7
         with:

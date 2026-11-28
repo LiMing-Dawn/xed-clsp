@@ -5,6 +5,7 @@ import com.rk.lsp.LspLogEntry
 import com.rk.lsp.LspServerInstance
 import com.rk.lsp.MessageSource
 import com.rk.lsp.AndroidProcessConnection
+import com.rk.lsp.ProcessConnection
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -16,7 +17,8 @@ internal class ProjectConnection(
     private val androidToolchain: AndroidToolchain,
     private val store: NdkStore,
 ) : BaseLspConnectionProvider(instance) {
-    private val delegate = AndroidProcessConnection(command, instance)
+    private val delegate: BaseLspConnectionProvider = if (androidToolchain.viaSandbox)
+        ProcessConnection(command, instance) else AndroidProcessConnection(command, instance)
     private val root = File(instance.projectRoot.getAbsolutePath())
     @Volatile private var configuredOutput: OutputStream? = null
     @Volatile private var observedInput: InputStream? = null
@@ -29,10 +31,11 @@ internal class ProjectConnection(
     override fun start() = synchronized(store) {
         if (configuredOutput != null && !delegate.isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.5] Native NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clangd 1.5.6] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         val selected = store.selected()
         check(selected != null && selected.root == androidToolchain.root &&
-            selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker) {
+            selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker &&
+            selected.viaSandbox == androidToolchain.viaSandbox) {
             "NDK selection changed; reopen the project"
         }
         store.registerConnection(this, ::close)

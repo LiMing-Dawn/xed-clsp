@@ -2,7 +2,7 @@
   "id": "com.limingdawn.xed.clangd",
   "name": "Clangd LSP (LiMing-Dawn)",
   "mainClass": "com.limingdawn.xed.clangd.Clangd",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "C/C++ language server with native Android NDK selection and installation",
   "author": {
     "displayName": "pnthr",

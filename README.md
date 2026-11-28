@@ -60,3 +60,7 @@ HomuHomu833/android-ndk-custom r30 packages use a 256 MiB LZMA2 dictionary. The 
 ## Host directory aliases and extension startup (1.5.5)
 
 HomuHomu833's rename_host creates linux-arm64 plus a linux-x86_64 compatibility symlink. The resolver now deduplicates canonical directories and prefers native ARM64 if genuinely distinct host directories are present. Missing binaries are reported by name. The language-server registration no longer eagerly creates the NDK store and records onLoad start/success/failure through the official Xed logger. Xed disables an extension if hot-load fails; the screen recording alone does not identify the exception. Security scanning remains enabled.
+
+## ELF execution and host dependencies (1.5.6)
+
+The ARM64 Android r29 LLVM build uses static linking (ET_EXEC). The installer now detects ELF type and never sends ET_EXEC to linker64. It tries direct execution first, then uses the already configured Xed terminal sandbox via its public API if present; no terminal, Ubuntu or other packages are installed automatically. PIE builds can retain the existing native linker path. Selection records the validated launch mode, which is also used by the language server. On devices where native execution is denied and no working Xed sandbox exists, a compatible native build or an existing supported environment is required. All failed execution modes are reported separately. Kotlin and coroutine libraries provided by Xed are compile-only and CI checks actual DEX definitions; genuine network and external process security findings remain visible.
