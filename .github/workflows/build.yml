@@ -20,8 +20,8 @@ jobs:
       matrix:
         variant: [Debug, Release]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -37,10 +37,19 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
           # yes may get SIGPIPE when sdkmanager finishes; retain sdkmanager's exit code.
           set +o pipefail
-          yes | "$manager" --sdk_root="$sdk_root" --licenses >/dev/null
+          yes 2>/dev/null | "$manager" --sdk_root="$sdk_root" --licenses >/dev/null
           set -o pipefail
-          "$manager" --sdk_root="$sdk_root" --install "platforms;android-37" "platform-tools"
+          # API 37 uses the minor-version package ID, unlike API 36 and older.
+          if [[ ! -f "$sdk_root/platforms/android-37.0/android.jar" ]]; then
+            "$manager" --sdk_root="$sdk_root" --install "platforms;android-37.0" "platform-tools"
+          fi
+          test -f "$sdk_root/platforms/android-37.0/android.jar"
+          # Some AGP/SDK tool combinations still resolve the integer API hash.
+          if [[ ! -e "$sdk_root/platforms/android-37" ]]; then
+            ln -s android-37.0 "$sdk_root/platforms/android-37"
+          fi
           test -f "$sdk_root/platforms/android-37/android.jar"
+          ls -ld "$sdk_root"/platforms/android-37*
       - uses: gradle/actions/setup-gradle@v4
       - name: Validate shell scripts
         run: |
@@ -68,7 +77,7 @@ jobs:
               assert manifest["id"] == "com.pnthr.clangd"
               assert archive.read("extension.apk").startswith(b"PK")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xed-clangd-${{ matrix.variant }}
           path: output/**/*.xed
