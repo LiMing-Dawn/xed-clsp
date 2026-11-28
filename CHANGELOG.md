@@ -1,3 +1,9 @@
+# 1.3.1
+
+- Install the matching Ubuntu compiler and libc development headers alongside clangd; validate standard C/C++ includes before marking installation complete.
+- Improve generated database discovery when the initialization URI points into a native source directory.
+- Add a verbose single-file diagnostic mode. Android NDK flags still need to come from the actual project build.
+
 # 1.3.0
 
 - Assign independent Android package, extension ID, Kotlin namespace, LSP ID/name and installation state.

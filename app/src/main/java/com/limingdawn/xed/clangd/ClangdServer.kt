@@ -28,7 +28,7 @@ class ClangdServer(
     // the source of available versions; no network check on the settings UI.
     override suspend fun hasUpdate(context: Context): Boolean =
         isInstalled(context) && File(stateDir(context), "installer-revision").let {
-            runCatching { it.readText().trim() }.getOrNull() != "3"
+            runCatching { it.readText().trim() }.getOrNull() != "4"
         }
 
     override fun getConnectionConfig(): LspConnectionConfig =

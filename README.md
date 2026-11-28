@@ -76,7 +76,7 @@ Xed to recreate the LSP connection.
 Install the renamed extension, then use the language server manager's install or update action.
 Updating the extension alone does not install Linux packages. Fully close
 Xed and reopen the project afterwards. A fresh log should contain
-`[limingdawn-clangd 1.3.0] Selected /usr/bin/clangd-<version>` (or the unversioned
+`[limingdawn-clangd 1.3.1] Selected /usr/bin/clangd-<version>` (or the unversioned
 binary if that is all the sandbox has). The launcher does not install packages
 while an LSP session starts.
 
@@ -104,3 +104,23 @@ an empty resolved path have also been reported for Ubuntu clangd 18.1.3
 ([upstream issue](https://github.com/clangd/vscode-clangd/issues/760)).
 This is not proof of the same root cause. Correct the compile flags and
 paths first. We do not filter or suppress IncludeCleaner errors.
+
+
+### Standard headers versus Android NDK
+
+Version 1.3.1 installs the corresponding Ubuntu compiler and development
+headers, then validates standard C/C++ headers using a syntax-only probe.
+This improves ordinary Linux projects but does not substitute Linux headers
+for an Android NDK sysroot. Use the language server update action to run
+the new installer. If the project has no compile_commands.json, generate it
+from the actual Android build. In Xed's terminal, inspect clangd's exact
+compile command and diagnostic messages with:
+
+```sh
+/usr/bin/clangd-20 --check=/storage/emulated/0/Codev/jni/native-lib.cpp --log=verbose 2>&1 | grep -E 'compilation database|Compile command|fallback|file not found|IncludeCleaner|error:|All checks'
+```
+
+Change the binary and file path as appropriate. This checks the source without
+building or modifying the project. The same diagnostic can be invoked with
+the extension launcher and --check-file. Do not share private source lines
+from verbose logs.

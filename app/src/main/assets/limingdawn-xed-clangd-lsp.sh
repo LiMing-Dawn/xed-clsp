@@ -21,8 +21,8 @@ select_binary() {
 }
 
 if [[ "${1:-}" == --serve ]]; then
-    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.3.0] No usable clangd binary; run installer' >&2; exit 127; }
-    echo "[limingdawn-clangd 1.3.0] Selected $binary" >&2
+    binary="$(select_binary)" || { echo '[limingdawn-clangd 1.3.1] No usable clangd binary; run installer' >&2; exit 127; }
+    echo "[limingdawn-clangd 1.3.1] Selected $binary" >&2
     exec "$binary" --background-index --enable-config --fallback-style=LLVM
 fi
 
@@ -39,12 +39,18 @@ if [[ "${1:-}" == --diagnose ]]; then
     exit 0
 fi
 
+if [[ "${1:-}" == --check-file ]]; then
+    [[ $# -eq 2 && -f "$2" ]] || { echo 'Usage: --check-file /absolute/path/to/source.cpp' >&2; exit 2; }
+    binary="$(select_binary)"
+    exec "$binary" "--check=$2" --enable-config --log=verbose
+fi
+
 source "$LOCAL/bin/utils"
 
 install_or_update() {
     info 'Installing or updating clangd language server...'
     apt update
-    local package=clangd candidate version binary
+    local package=clangd candidate version binary compiler compiler_version
     while IFS= read -r candidate; do
         version="$(apt-cache policy "$candidate" | awk '$1 == "Candidate:" {print $2; exit}')"
         if [[ -n "$version" && "$version" != "(none)" ]]; then
@@ -52,14 +58,26 @@ install_or_update() {
             break
         fi
     done < <(apt-cache pkgnames clangd- | grep -E '^clangd-[0-9]+$' | sort -Vr)
-    info "Installing package: $package"
-    apt install -y "$package"
+    # clangd alone does not guarantee libc and C++ development headers.
+    # Install the matching Ubuntu compiler, not a guessed Android toolchain.
+    compiler="${package/clangd/clang}"
+    compiler_version="$(apt-cache policy "$compiler" | awk '$1 == "Candidate:" {print $2; exit}')"
+    if [[ -z "$compiler_version" || "$compiler_version" == "(none)" ]]; then
+        compiler=clang
+    fi
+    info "Installing packages: $package $compiler libc6-dev libstdc++-dev (via compiler dependencies)"
+    apt install -y "$package" "$compiler" libc6-dev
     binary="$(select_binary)"
     "$binary" --version
+    # Test host standard headers separately from Android project headers.
+    if ! printf '#include <stdio.h>\n#include <vector>\n' | "$compiler" -x c++ -fsyntax-only -; then
+        echo 'C/C++ standard header probe failed; check the sandbox compiler/sysroot.' >&2
+        exit 1
+    fi
     mkdir -p "$INSTALL_DIR"
     printf '%s\n' "/usr/bin/$package" > "$INSTALL_DIR/binary.tmp"
     mv "$INSTALL_DIR/binary.tmp" "$INSTALL_DIR/binary"
-    printf '3\n' > "$INSTALL_DIR/installer-revision"
+    printf '4\n' > "$INSTALL_DIR/installer-revision"
     touch "$INSTALL_DIR/installed"
     info "clangd is ready: $binary"
 }
