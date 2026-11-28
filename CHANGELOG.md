@@ -1,3 +1,10 @@
+# 1.2.1
+
+- Resolve the highest usable installed clangd binary inside Xed's Linux sandbox at launch, with a versioned stderr marker.
+- Reoffer installer migration and print the actual selected apt package.
+- Handle file initialization URIs when discovering compilation databases.
+- Document reproducible NDK and IncludeCleaner troubleshooting without suppressing diagnostics.
+
 # 1.2.0
 
 - Discover unambiguous nested compilation databases while preserving explicit configuration.

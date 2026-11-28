@@ -69,3 +69,38 @@ clangd remains active, restart Xed after updating.
 The Xed 3.5.1 host's start/stop/restart issue is tracked separately in
 docs/xed-3.5.1-restart.md. Until the host is corrected, fully close and reopen
 Xed to recreate the LSP connection.
+
+
+### 1.2.1 runtime troubleshooting
+
+Update the extension, then use the language server manager's update action.
+Updating the extension alone does not install Linux packages. Fully close
+Xed and reopen the project afterwards. A fresh log should contain
+`[xed-clangd 1.2.1] Selected /usr/bin/clangd-<version>` (or the unversioned
+binary if that is all the sandbox has). The launcher does not install packages
+while an LSP session starts.
+
+Inside Xed's own Ubuntu terminal, inspect the actual environment:
+
+```sh
+cat /etc/os-release
+dpkg --print-architecture
+apt-cache policy clangd clangd-18 clangd-19 clangd-20 clangd-21 clangd-22
+cd /storage/emulated/0/Codev
+find . -name compile_commands.json -print
+```
+
+Use the actual build environment to generate the compilation database;
+the extension cannot invent an NDK sysroot, target ABI or compiler flags.
+Once it exists, verify it in the Xed sandbox using the selected clangd:
+
+```sh
+clangd --check=/storage/emulated/0/Codev/jni/native-lib.cpp --log=verbose
+```
+
+Replace clangd with the selected versioned binary if needed. Verbose logs
+may contain source code; inspect before sharing. IncludeCleaner errors with
+an empty resolved path have also been reported for Ubuntu clangd 18.1.3
+([upstream issue](https://github.com/clangd/vscode-clangd/issues/760)).
+This is not proof of the same root cause. Correct the compile flags and
+paths first. We do not filter or suppress IncludeCleaner errors.

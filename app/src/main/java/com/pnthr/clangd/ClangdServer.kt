@@ -13,7 +13,6 @@ class ClangdServer(
     override val icon: Icon?,
     override val supportedExtensions: List<String>,
     override val installScript: File,
-    private val appContext: Context,
 ) : ScriptedLspServer() {
     override val id = "clangd"
     override val languageName = "C/C++"
@@ -28,25 +27,23 @@ class ClangdServer(
     // Offer a one-time installer migration for old installations. apt remains
     // the source of available versions; no network check on the settings UI.
     override suspend fun hasUpdate(context: Context): Boolean =
-        isInstalled(context) && !File(stateDir(context), "binary").isFile
+        isInstalled(context) && File(stateDir(context), "installer-revision").let {
+            runCatching { it.readText().trim() }.getOrNull() != "3"
+        }
 
-    override fun getConnectionConfig(): LspConnectionConfig {
-        val configured = runCatching { File(stateDir(appContext), "binary").readText().trim() }.getOrNull()
-        val binary = configured?.takeIf { it.matches(Regex("/usr/bin/clangd(-[0-9]+)?")) }
-            ?: "/usr/bin/clangd"
-        return LspConnectionConfig.Process(arrayOf(
-            binary,
-            "--background-index",
-            "--enable-config",
-            "--fallback-style=LLVM",
+    override fun getConnectionConfig(): LspConnectionConfig =
+        LspConnectionConfig.Process(arrayOf(
+            "/bin/bash",
+            installScript.absolutePath,
+            "--serve",
         ))
-    }
 
     override fun getInitializationOptions(uri: URI?): Any? {
         val root = uri?.takeIf { it.scheme == "file" }?.let {
             runCatching { File(it) }.getOrNull()
         } ?: return null
-        val database = CompilationDatabase.find(root) ?: return null
+        val project = if (root.isFile) root.parentFile ?: return null else root
+        val database = CompilationDatabase.find(project) ?: return null
         return mapOf("compilationDatabasePath" to database.absolutePath)
     }
 }

@@ -21,7 +21,7 @@ class Clangd(context: ExtensionContext) : ExtensionAPI(context) {
         }
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)
             .map { it.lowercase() }.distinct()
-        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, script, context.appContext)
+        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, script)
         LspRegistry.registerServer(server)
         clangdServer = server
     }
