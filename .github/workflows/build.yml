@@ -5,7 +5,8 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '25 3 * * *'
+    # Monthly upstream SDK compatibility check (1st day, 03:25 UTC).
+    - cron: '25 3 1 * *'
 permissions:
   contents: read
 concurrency:
