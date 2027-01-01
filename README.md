@@ -16,12 +16,12 @@ Native Android C/C++ language intelligence for [Xed-Editor](https://github.com/X
 
 ## Installation
 
-Requires Xed Community Edition 3.5.1 (version code 114) or newer and a compatible Android-host NDK. Online downloads currently target ARM64 devices.
+Requires Xed Community Edition 3.5.2 (version code 115, with the new project snapshot API) or newer and a compatible Android-host NDK. Online downloads currently target ARM64 devices.
 
 1. Download the Release artifact from [Actions](https://github.com/LiMing-Dawn/xed-clsp/actions/workflows/build.yml) after a successful build and extract the outer Actions ZIP.
 2. Import `com.limingdawn.xed.clsp.xed` using Xed's extension manager.
-3. Open extension settings → NDK toolchain, or choose `limingdawn-clsp` in the language server manager.
-4. Select an existing NDK directory (absolute path, /home, /root or ~/ aliases), or choose online installation and select an NDK version.
+3. Open the extension settings (NDK setup is embedded directly in the page), or choose `limingdawn-clsp` in the language server manager.
+4. Enter an existing NDK directory (absolute path, /home, /root or ~/ aliases), or load online versions and select an NDK version. Both options are available directly in settings.
 5. Set the project target ABI/API (default `aarch64-linux-android24`) and restart Xed.
 
 ## Toolchain and limitations

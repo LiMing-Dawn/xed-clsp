@@ -35,7 +35,7 @@ internal class NdkStore(val home: File, val cache: File, private val log: (Strin
             val count = reader.read(buffer)
             if (count <= 0) "" else String(buffer, 0, count)
         }
-    }.getOrDefault("").ifBlank { "No recorded NDK installation yet." }
+    }.getOrDefault("")
 
     val managed = File(home, "ndk")
     internal val installLock = Any()

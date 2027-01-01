@@ -36,7 +36,7 @@ class NdkExtractionTest {
             val digest = MessageDigest.getInstance("SHA-256").digest(archive.readBytes())
                 .joinToString("") { "%02x".format(it) }
             val logs = mutableListOf<String>()
-            RangeDownload.fetch("invalid://must-not-connect", archive.length(), digest, root, archive) { logs.add(it) }
+            RangeDownload.fetch("invalid://must-not-connect", archive.length(), digest, root, archive) { logs.add(it.diagnostic) }
             assertTrue(logs.any { it.contains("archive reused") })
             val out = File(root, "out").apply { mkdirs() }
             NdkDownload.extract(archive, out)

@@ -34,13 +34,13 @@ internal object RangeDownload {
     internal fun validRange(value: String?, start: Long, end: Long, total: Long): Boolean =
         value == "bytes $start-$end/$total"
 
-    fun fetch(url: String, size: Long, sha256: String, directory: File, archive: File, progress: (String) -> Unit) {
+    fun fetch(url: String, size: Long, sha256: String, directory: File, archive: File, progress: (NdkProgress) -> Unit) {
         require(size > 0 && sha256.matches(Regex("[0-9a-fA-F]{64}")))
         directory.mkdirs()
         if (archive.isFile) {
-            progress("Checking previously downloaded archive…")
+            progress(NdkProgress(R.string.ndk_progress_cached, "Checking previously downloaded archive…"))
             if (verify(archive, size, sha256)) {
-                progress("Verified archive reused; no download needed")
+                progress(NdkProgress(R.string.ndk_progress_reused, "Verified archive reused; no download needed"))
                 return
             }
             require(archive.delete()) { "Cannot remove invalid cached archive" }
@@ -68,7 +68,7 @@ internal object RangeDownload {
                     last = now
                     val seconds = ((now - began) / 1e9).coerceAtLeast(0.1)
                     val speed = ((completed.get() - initial).coerceAtLeast(0) / seconds / 1048576)
-                    progress("Downloading: ${(done * 100 / size).coerceIn(0, 100)}% • ${done / 1048576}/${size / 1048576} MiB • ${"%.1f".format(java.util.Locale.US, speed)} MiB/s")
+                    progress(NdkProgress(R.string.ndk_progress_bytes, "Downloading: ${(done * 100 / size).coerceIn(0, 100)}% • ${done / 1048576}/${size / 1048576} MiB • ${"%.1f".format(java.util.Locale.US, speed)} MiB/s", listOf((done * 100 / size).coerceIn(0, 100), done / 1048576, size / 1048576, speed)))
                 }
             }
         }
@@ -111,7 +111,7 @@ internal object RangeDownload {
             listOf(single)
         }
         report(0, true)
-        progress("Verifying SHA-256…")
+        progress(NdkProgress(R.string.ndk_progress_verify, "Verifying SHA-256…"))
         val digest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
         val assembling = File(archive.parentFile, "verified.tar.xz.part")

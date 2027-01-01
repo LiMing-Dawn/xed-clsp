@@ -96,6 +96,7 @@ val downloadLatestJar = tasks.register("downloadLatestJar") {
 dependencies {
     compileOnly(files(sdkJar).builtBy(downloadLatestJar))
     compileOnly(libs.androidx.annotation)
+    compileOnly(libs.androidx.appcompat) // Host's composableDialog uses AppCompat AlertDialog.
     compileOnly(libs.lsp4j)
     compileOnly(libs.gson)
     // Xed already provides these exact runtime libraries. Never package a second copy.

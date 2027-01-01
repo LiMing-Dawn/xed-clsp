@@ -18,7 +18,7 @@ internal class ProjectConnection(
     private val store: NdkStore,
 ) : BaseLspConnectionProvider(instance) {
     private var delegate: BaseLspConnectionProvider? = null
-    private val root = File(instance.projectRoot.getAbsolutePath())
+    private val root = File(instance.projectEntry.snapshot.absolutePath)
     @Volatile private var configuredOutput: OutputStream? = null
     @Volatile private var observedInput: InputStream? = null
 

@@ -14,7 +14,7 @@
     "cpp",
     "lsp"
   ],
-  "minAppVersion": 114,
+  "minAppVersion": 115,
   "repository": "https://github.com/LiMing-Dawn/xed-clsp",
   "$schema": "https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json",
   "type": "extension",
