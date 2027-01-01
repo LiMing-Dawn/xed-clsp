@@ -13,6 +13,7 @@ internal class ClangdServer(
     override val icon: Icon?,
     override val supportedExtensions: List<String>,
     private val storeProvider: () -> NdkStore,
+    private val setupProvider: () -> NdkSetup,
 ) : LspServer() {
     private val store: NdkStore get() = storeProvider()
     override val id = "limingdawn-clsp"
@@ -32,9 +33,9 @@ internal class ClangdServer(
 
     override suspend fun isInstalled(context: Context): Boolean = store.selected() != null
     override suspend fun hasUpdate(context: Context): Boolean = false
-    override fun install(activity: Activity) = NdkSetup.show(activity, store)
-    override fun update(activity: Activity) = NdkSetup.show(activity, store)
-    override fun uninstall(activity: Activity) = NdkSetup.clean(activity, store)
+    override fun install(activity: Activity) = setupProvider().show(activity)
+    override fun update(activity: Activity) = setupProvider().show(activity)
+    override fun uninstall(activity: Activity) = setupProvider().show(activity, cleanupOnly = true)
 
     override fun getConnectionConfig(): LspConnectionConfig =
         LspConnectionConfig.Custom(ConnectionProviderFactory { instance ->

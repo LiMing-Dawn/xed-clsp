@@ -5,7 +5,8 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '25 3 * * *'
+    # Monthly upstream SDK compatibility check (1st day, 03:25 UTC).
+    - cron: '25 3 1 * *'
 permissions:
   contents: read
 concurrency:
@@ -71,6 +72,26 @@ jobs:
         run: |
           sh -n compileDebug
           sh -n compileRelease
+      - name: Validate localized NDK settings resources
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          base = pathlib.Path("app/src/main/res")
+          def strings(folder):
+              nodes = ET.parse(base / folder / "strings.xml").getroot().findall("string")
+              result = {node.attrib["name"]: node.text or "" for node in nodes}
+              assert len(result) == len(nodes), "Duplicate string resource"
+              return result
+          en, zh = strings("values"), strings("values-zh")
+          assert en.keys() == zh.keys(), "Missing translated string resources"
+          fmt = r'%\d+\$[\d.]*[a-zA-Z]'
+          for key in en:
+              assert sorted(re.findall(fmt, en[key])) == sorted(re.findall(fmt, zh[key])), key
+          for file in pathlib.Path("app/src/main/java").rglob("*.kt"):
+              for key in re.findall(r'R\.string\.(ndk_\w+)', file.read_text()):
+                  assert key in en, (file, key)
+          print(f"Verified {len(en)} localized NDK settings strings")
+          PY
       - name: Verify LSP-only compile command mode
         run: |
           grep -F -- '--compile_args_from=lsp' app/src/main/java/com/limingdawn/xed/clsp/ClangdServer.kt

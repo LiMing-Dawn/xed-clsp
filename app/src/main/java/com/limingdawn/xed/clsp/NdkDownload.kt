@@ -78,7 +78,7 @@ internal object NdkDownload {
             }
         }.sortedByDescending { it.tag.removePrefix("r").toIntOrNull() ?: 0 }
 
-    fun install(asset: NdkAsset, store: NdkStore, target: String, progress: (String) -> Unit): AndroidToolchain = synchronized(store.installLock) {
+    fun install(asset: NdkAsset, store: NdkStore, target: String, progress: (NdkProgress) -> Unit): AndroidToolchain = synchronized(store.installLock) {
         store.checkAvailable()
         require(releaseTag.matches(asset.tag) && assetName.matches(asset.name) && digest.matches(asset.sha256))
         val managed = store.managed.apply { mkdirs() }
@@ -102,28 +102,28 @@ internal object NdkDownload {
             "Not enough storage for the NDK archive and extracted files"
         }
         var stage = "Preparing ${asset.version}"
-        fun step(value: String) {
+        fun step(resource: Int, value: String, vararg args: Any) {
             stage = value
             store.recordInstall(value)
-            progress(value)
+            progress(NdkProgress(resource, value, args.toList()))
         }
         val staging = Files.createTempDirectory(managed.toPath(), ".install-").toFile()
         val unpack = File(staging, "unpack").apply { mkdirs() }
         try {
-            step("Downloading ${asset.version}")
+            step(R.string.ndk_progress_download, "Downloading ${asset.version}", asset.version)
             RangeDownload.fetch(asset.url, asset.size, asset.sha256, partial, archive, progress)
-            step("Download verified; extracting ${asset.version}")
+            step(R.string.ndk_progress_extract, "Download verified; extracting ${asset.version}", asset.version)
             extract(archive, unpack, progress)
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
-            step("Checking extracted NDK files")
+            step(R.string.ndk_progress_check, "Checking extracted NDK files")
             val ndk = unpack.listFiles().orEmpty().singleOrNull { it.isDirectory && it.name == destination.name }
                 ?: error("Unexpected NDK archive layout; expected ${destination.name}, found ${unpack.listFiles().orEmpty().take(10).joinToString { it.name }}")
             AndroidToolchain(ndk, target, false)
             store.markOnline(ndk, destination.name)
             require(!destination.exists() && ndk.renameTo(destination)) { "Could not move extracted NDK into place" }
-            step("Validating native clangd")
+            step(R.string.ndk_checking, "Validating native clangd")
             val selected = store.select(destination, target)
-            step("NDK ${asset.version} ready: ${selected.root.path}")
+            step(R.string.ndk_progress_ready, "NDK ${asset.version} ready: ${selected.root.path}", asset.version)
             runCatching { store.deleteTree(partial) }
             return selected
         } catch (e: Exception) {
@@ -151,7 +151,7 @@ internal object NdkDownload {
         return minOf(320L * 1024, available / 1024).toInt()
     }
 
-    internal fun extract(archive: File, destination: File, progress: (String) -> Unit = {}) {
+    internal fun extract(archive: File, destination: File, progress: (NdkProgress) -> Unit = {}) {
         val root = destination.canonicalFile.toPath()
         val hardlinks = mutableListOf<Pair<java.nio.file.Path, java.nio.file.Path>>()
         fun safe(name: String): java.nio.file.Path {
@@ -175,7 +175,7 @@ internal object NdkDownload {
         var lastReport = 0L
         val runtime = Runtime.getRuntime()
         val limit = decoderLimitKiB(runtime.maxMemory(), runtime.totalMemory(), runtime.freeMemory())
-        progress("Preparing XZ decoder: heap budget ${limit / 1024} MiB")
+        progress(NdkProgress(R.string.ndk_progress_decoder, "Preparing XZ decoder: heap budget ${limit / 1024} MiB", listOf(limit / 1024)))
         require(limit >= 1024) { "Not enough Java heap to extract NDK; close other Xed projects and retry" }
         try {
         archive.inputStream().buffered(256 * 1024).use { raw ->
@@ -211,7 +211,7 @@ internal object NdkDownload {
                                     val now = System.nanoTime()
                                     if (now - lastReport >= 500_000_000L) {
                                         lastReport = now
-                                        progress("Extracting: ${written / 1048576} MiB • $count entries")
+                                        progress(NdkProgress(R.string.ndk_progress_extract_count, "Extracting: ${written / 1048576} MiB • $count entries", listOf(written / 1048576, count)))
                                     }
                                 }
                             }

@@ -1,8 +1,16 @@
 # Changelog
 
-## 1.0.0 — Unreleased
+## 1.0.1 — 2027-01-01
 
-Initial Xed CLSP release in development. Keep versionName and manifest version at 1.0.0 and versionCode at 1 until the maintainer approves testing and publication. Identify development builds by Git commit SHA and CI run, not by incrementing the release version.
+- Adapt project root handling to the current Xed SDK; require Xed 3.5.2 (version code 115).
+- Embed existing-NDK and online-install options in the extension settings and use Material 3 dialogs.
+- Localize settings and installation progress with English and Chinese resources.
+- Validate localized resource parity in CI and keep Debug/Release archive checks.
+- Run the scheduled SDK compatibility build monthly instead of daily.
+
+## 1.0.0
+
+Initial Xed CLSP development version.
 
 - Independent extension identity, package namespace and build artifacts.
 - Native Android clangd with existing or online NDK selection.

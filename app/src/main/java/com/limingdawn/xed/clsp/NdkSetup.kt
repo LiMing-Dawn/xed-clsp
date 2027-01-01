@@ -1,202 +1,262 @@
 package com.limingdawn.xed.clsp
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Build
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
-import java.util.concurrent.atomic.AtomicBoolean
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.rk.components.SettingsItem
+import com.rk.components.compose.preferences.base.PreferenceGroup
+import com.rk.extension.ExtensionContext
+import com.rk.utils.composableDialog
 
-internal object NdkSetup {
-    private val busy = AtomicBoolean(false)
+/** One installer per extension instance, shared by SettingsContent and the LSP manager.
+ * Worker callbacks never retain an Activity or write Compose state off the main thread.
+ */
+internal class NdkSetup(private val context: ExtensionContext, private val store: NdkStore) {
+    private val main = Handler(Looper.getMainLooper())
+    private var current by mutableStateOf(store.selected())
+    private var owned by mutableStateOf(store.ownedInstallations().map { it.name })
+    private var releases by mutableStateOf(emptyList<NdkAsset>())
+    private var progress by mutableStateOf<String?>(null)
+    private var status by mutableStateOf<String?>(null)
+    private var canCancel by mutableStateOf(false)
+    private var cancelling by mutableStateOf(false)
+    @Volatile private var worker: Thread? = null
+    @Volatile private var disposed = false
 
-    fun show(activity: Activity, store: NdkStore) {
-        if (!alive(activity)) return
-        if (busy.get()) { message(activity, "Busy", "Another NDK operation is running."); return }
-        val current = store.selected()
-        AlertDialog.Builder(activity)
-            .setTitle(if (current == null) "Install NDK / 安装 NDK" else "NDK toolchain / NDK 工具链")
-            .setItems((if (current == null) arrayOf("Use existing NDK / 使用已有 NDK", "Install online / 在线安装 NDK") else arrayOf("Use existing NDK / 使用已有 NDK", "Install online / 在线安装 NDK", "Clean NDK / 清理 NDK"))) { _, which ->
-                when (which) {
-                    0 -> existing(activity, store)
-                    1 -> online(activity, store)
-                    else -> clean(activity, store)
+    private fun str(id: Int, vararg args: Any): String = context.resources.getString(id, *args)
+
+    private fun launchMode(selected: AndroidToolchain): String = str(when {
+        selected.viaSandbox -> R.string.ndk_mode_sandbox
+        selected.viaLinker -> R.string.ndk_mode_linker
+        else -> R.string.ndk_mode_native
+    })
+
+    fun show(activity: Activity, cleanupOnly: Boolean = false) {
+        if (disposed || activity.isFinishing || activity.isDestroyed) return
+        composableDialog(activity = activity) { dialog ->
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+                Content(cleanupOnly = cleanupOnly)
+                TextButton(onClick = { dialog?.dismiss() }, modifier = Modifier.align(Alignment.End)) {
+                    Text(str(R.string.ndk_close))
                 }
             }
-            .setNeutralButton("Installation log / 安装日志") { _, _ -> message(activity, "NDK installation log", store.lastInstallStatus()) }
-            .setNegativeButton("Cancel", null).show()
-    }
-
-    fun clean(activity: Activity, store: NdkStore) {
-        if (busy.get()) { message(activity, "Busy", "Another NDK operation is running."); return }
-        val versions = store.ownedInstallations().joinToString("\n") { it.name }.ifEmpty { "(none)" }
-        AlertDialog.Builder(activity).setTitle("Clean NDK / 清理 NDK")
-            .setMessage("Disconnect the language server and delete NDKs installed online by this extension:\n$versions\n\nManually supplied NDKs and unmarked older folders will NOT be deleted. Close and reopen project files afterwards.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clean / 清理") { _, _ ->
-                task(activity, "Cleaning NDK…", { _ -> store.clean() }) { count ->
-                    message(activity, "Cleanup complete", "Removed $count online NDK installation(s). Existing external NDK files were retained.")
-                }
-            }.show()
-    }
-
-    private fun targetField(activity: Activity, store: NdkStore) =
-        EditText(activity).apply {
-            hint = "Android target (ABI + API)"
-            setSingleLine()
-            setText(store.selected()?.target ?: "aarch64-linux-android24")
-        }
-
-    private fun existing(activity: Activity, store: NdkStore) {
-        val path = EditText(activity).apply {
-            hint = "NDK root / toolchains/llvm/prebuilt/…"
-            setSingleLine()
-            setText(store.selected()?.root?.path.orEmpty())
-        }
-        val target = targetField(activity, store)
-        val fields = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 8)
-            addView(path)
-            addView(target)
-        }
-        AlertDialog.Builder(activity).setTitle("Existing NDK").setView(fields)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Validate & use") { _, _ ->
-                val root = store.resolvePath(path.text.toString().trim())
-                val triple = target.text.toString().trim()
-                task(activity, "Checking clangd…", { _ -> store.select(root, triple) }) { selected ->
-                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nExecution: ${selected.launchMode}\nClose and reopen Xed to use the selected NDK.")
-                }
-            }.show()
-    }
-
-    private fun online(activity: Activity, store: NdkStore) {
-        if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-            AlertDialog.Builder(activity).setTitle("NDK / 工具链")
-                .setMessage("Online installation currently supports Android ARM64 hosts only.")
-                .setPositiveButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
-                .setNegativeButton("Cancel", null).show()
-            return
-        }
-        task(activity, "Loading NDK versions…", { _ -> runCatching { NdkDownload.releases() } }, cancellable = true) { result ->
-            val releases = result.getOrElse {
-                AlertDialog.Builder(activity).setTitle("Unable to load NDK versions")
-                    .setMessage(it.message ?: "Network error")
-                    .setNeutralButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
-                    .setPositiveButton("Retry") { _, _ -> online(activity, store) }
-                    .setNegativeButton("Cancel", null).show()
-                return@task
-            }
-            if (releases.isEmpty()) {
-                AlertDialog.Builder(activity).setTitle("No verified NDK versions")
-                    .setMessage("No stable ARM64 Android archives with SHA-256 were found.")
-                    .setPositiveButton("Use existing NDK / 自定义路径") { _, _ -> existing(activity, store) }
-                    .setNegativeButton("Cancel", null).show()
-                return@task
-            }
-            val installed = store.ownedInstallations().map { it.name }.toSet()
-            val labels = releases.mapIndexed { index, asset ->
-                val state = when {
-                    "android-ndk-${asset.version}" in installed -> " • Installed"
-                    index == 0 -> " • Recommended"
-                    else -> ""
-                }
-                "${asset.version}  •  ${asset.size / 1048576} MiB$state"
-            }.toTypedArray()
-            var selected = 0
-            AlertDialog.Builder(activity)
-                .setTitle("Select NDK version / 选择 NDK 版本")
-                .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
-                .setNeutralButton("Custom path / 自定义路径") { _, _ -> existing(activity, store) }
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Install / 安装") { _, _ -> confirmOnline(activity, store, releases[selected]) }
-                .show()
         }
     }
 
-    private fun confirmOnline(activity: Activity, store: NdkStore, asset: NdkAsset) {
-        val target = targetField(activity, store)
-        AlertDialog.Builder(activity).setTitle("Install ${asset.version}")
-            .setMessage("HomuHomu833/android-ndk-custom\n${asset.name}\n${asset.size / 1048576} MiB. Existing NDKs will be retained.")
-            .setView(target).setNegativeButton("Cancel", null)
-            .setPositiveButton("Download & install") { _, _ ->
-                val triple = target.text.toString().trim()
-                if (!AndroidToolchain.TARGET.matches(triple)) {
-                    message(activity, "Invalid target", "Enter an ABI and API level, e.g. aarch64-linux-android24")
-                    return@setPositiveButton
-                }
-                task(activity, "Downloading…", { progress -> NdkDownload.install(asset, store, triple, progress) }, cancellable = true) { selected ->
-                    message(activity, "NDK ready", "${selected.root.path}\n${selected.target}\nExecution: ${selected.launchMode}\nClose and reopen Xed to use the new toolchain.")
-                }
-            }.show()
-    }
+    @Composable
+    fun Content(cleanupOnly: Boolean = false) {
+        val running = progress != null
+        var path by remember { mutableStateOf(current?.root?.path.orEmpty()) }
+        var target by remember { mutableStateOf(current?.target ?: "aarch64-linux-android24") }
+        var chosenVersion by remember { mutableStateOf<String?>(null) }
+        var confirmCleanup by remember { mutableStateOf(false) }
+        var logText by remember { mutableStateOf<String?>(null) }
 
-    private fun alive(activity: Activity) = !activity.isFinishing && !activity.isDestroyed
-
-    private fun message(activity: Activity, title: String, text: String) {
-        if (alive(activity)) runCatching {
-            AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
-        }.onFailure { android.util.Log.w("XedClangd", "Cannot show NDK message", it) }
-    }
-
-    private fun <T> task(activity: Activity, title: String, action: ((String) -> Unit) -> T,
-                         cancellable: Boolean = false, complete: (T) -> Unit) {
-        if (!alive(activity)) return
-        if (!busy.compareAndSet(false, true)) { message(activity, "Busy", "Another NDK operation is running."); return }
-        val cancelled = AtomicBoolean(false)
-        val status = TextView(activity).apply { text = title; setPadding(40, 32, 40, 32) }
-        val builder = AlertDialog.Builder(activity).setTitle("NDK toolchain").setView(status).setCancelable(false)
-        if (cancellable) builder.setNegativeButton("Cancel / 取消", null)
-        val dialog = builder.create()
-        val worker = Thread {
-            val result = runCatching { action { progress ->
-                if (!cancelled.get() && alive(activity)) activity.runOnUiThread {
-                    if (!cancelled.get() && alive(activity) && dialog.isShowing) status.text = progress
-                }
-            } }
-            busy.set(false)
-            activity.runOnUiThread {
-                if (alive(activity)) runCatching {
-                    if (dialog.isShowing) dialog.dismiss()
-                    if (!cancelled.get()) result.fold(complete) {
-                        message(activity, "NDK setup failed", "${it.javaClass.simpleName}: ${it.message.orEmpty()}")
+        PreferenceGroup(heading = str(R.string.ndk_toolchain), showDividers = false) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val selected = current
+                Text(if (selected == null) str(R.string.ndk_not_configured) else
+                    str(R.string.ndk_selected, selected.root.path, selected.target, launchMode(selected)))
+                progress?.let {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(it)
+                    if (canCancel) {
+                        TextButton(enabled = !cancelling, onClick = { cancel() }) {
+                            Text(str(R.string.ndk_cancel))
+                        }
                     }
-                }.onFailure { android.util.Log.e("XedClangd", "NDK UI completion failed", it) }
+                }
+                status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+
+        if (!cleanupOnly) {
+            PreferenceGroup(heading = str(R.string.ndk_target), showDividers = false) {
+                OutlinedTextField(
+                    value = target, onValueChange = { target = it }, enabled = !running,
+                    singleLine = true, label = { Text(str(R.string.ndk_target_label)) },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp)
+                )
+            }
+            PreferenceGroup(heading = str(R.string.ndk_existing), showDividers = false) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = path, onValueChange = { path = it }, enabled = !running,
+                        singleLine = true, label = { Text(str(R.string.ndk_path)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(enabled = !running && path.isNotBlank(), onClick = {
+                        val triple = target.trim()
+                        val root = path.trim()
+                        if (validateTarget(triple)) task(R.string.ndk_checking, action = { _ ->
+                            store.select(store.resolvePath(root), triple)
+                        }) { ready(it) }
+                    }) { Text(str(R.string.ndk_validate)) }
+                }
+            }
+            PreferenceGroup(heading = str(R.string.ndk_online), showDividers = false) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+                        Text(str(R.string.ndk_arm64_only))
+                    } else {
+                        Button(enabled = !running, onClick = {
+                            task(R.string.ndk_loading, cancellable = true, action = { _ -> NdkDownload.releases() }) {
+                                releases = it
+                                chosenVersion = it.firstOrNull()?.version
+                                status = if (it.isEmpty()) str(R.string.ndk_no_versions) else null
+                            }
+                        }) { Text(str(R.string.ndk_load_versions)) }
+                        val selectedAsset = releases.firstOrNull { it.version == chosenVersion } ?: releases.firstOrNull()
+                        releases.forEachIndexed { index, asset ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = selectedAsset == asset,
+                                    enabled = !running,
+                                    onClick = { chosenVersion = asset.version }
+                                )
+                                val label = when {
+                                    "android-ndk-${asset.version}" in owned ->
+                                        str(R.string.ndk_version_installed, asset.version, asset.size / 1048576)
+                                    index == 0 -> str(R.string.ndk_version_recommended, asset.version, asset.size / 1048576)
+                                    else -> str(R.string.ndk_version, asset.version, asset.size / 1048576)
+                                }
+                                Text(label)
+                            }
+                        }
+                        if (selectedAsset != null) {
+                            Text(str(R.string.ndk_download_source))
+                            Button(enabled = !running, onClick = {
+                                val triple = target.trim()
+                                if (validateTarget(triple)) task(R.string.ndk_downloading, cancellable = true, action = { report ->
+                                    NdkDownload.install(selectedAsset, store, triple, report)
+                                }) { ready(it) }
+                            }) { Text(str(R.string.ndk_install)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        PreferenceGroup(heading = str(R.string.ndk_maintenance)) {
+            SettingsItem(label = str(R.string.ndk_clean), showSwitch = false, isEnabled = !running,
+                onClick = { confirmCleanup = true })
+            SettingsItem(label = str(R.string.ndk_log), showSwitch = false, isEnabled = !running,
+                onClick = { logText = if (logText == null) store.lastInstallStatus().ifBlank { str(R.string.ndk_no_log) } else null })
+            logText?.let { Text(it, Modifier.padding(16.dp)) }
+        }
+        if (confirmCleanup) {
+            AlertDialog(
+                onDismissRequest = { confirmCleanup = false },
+                title = { Text(str(R.string.ndk_clean)) },
+                text = { Text(str(R.string.ndk_clean_confirm,
+                    owned.joinToString("\n").ifBlank { str(R.string.ndk_none) })) },
+                dismissButton = { TextButton(onClick = { confirmCleanup = false }) { Text(str(R.string.ndk_cancel)) } },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmCleanup = false
+                        task(R.string.ndk_cleaning, action = { _ -> store.clean() }) {
+                            status = str(R.string.ndk_cleaned, it)
+                        }
+                    }) { Text(str(R.string.ndk_clean)) }
+                }
+            )
+        }
+    }
+
+    private fun validateTarget(value: String): Boolean {
+        if (AndroidToolchain.TARGET.matches(value)) return true
+        status = str(R.string.ndk_invalid_target)
+        return false
+    }
+
+    private fun ready(selected: AndroidToolchain) {
+        status = str(R.string.ndk_ready, selected.root.path, selected.target, launchMode(selected))
+    }
+
+    private fun cancel() {
+        if (!canCancel || cancelling) return
+        cancelling = true
+        progress = str(R.string.ndk_cancelling)
+        worker?.interrupt()
+    }
+
+    fun dispose() {
+        disposed = true
+        worker?.interrupt()
+    }
+
+    /** The worker stays busy until it really exits (including cancellation cleanup). */
+    private fun <T> task(
+        title: Int,
+        cancellable: Boolean = false,
+        action: ((NdkProgress) -> Unit) -> T,
+        complete: (T) -> Unit
+    ) {
+        if (disposed || worker != null) return
+        progress = str(title)
+        status = null
+        canCancel = cancellable
+        cancelling = false
+        val operation = Thread {
+            val result = runCatching {
+                action { event ->
+                    main.post { if (!disposed && !cancelling) progress = str(event.resource, *event.args.toTypedArray()) }
+                }
+            }
+            // Snapshot after all store I/O, before delivering the completion to UI.
+            val selection = store.selected()
+            val installations = store.ownedInstallations().map { it.name }
+            main.post {
+                worker = null
+                if (!disposed) {
+                    current = selection
+                    owned = installations
+                    progress = null
+                    canCancel = false
+                    if (cancelling) {
+                        status = str(R.string.ndk_cancelled)
+                    } else {
+                        result.fold(complete) { e ->
+                            status = str(R.string.ndk_failed, e.javaClass.simpleName, e.message.orEmpty())
+                            context.logError(e.stackTraceToString())
+                        }
+                    }
+                    cancelling = false
+                }
             }
         }.apply { name = "xed-ndk-operation" }
-        // Destroying the activity cancels cancellable work and prevents stale dialogs.
-        val lifecycle = object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(a: Activity, state: android.os.Bundle?) {}
-            override fun onActivityStarted(a: Activity) {}
-            override fun onActivityResumed(a: Activity) {}
-            override fun onActivityPaused(a: Activity) {}
-            override fun onActivityStopped(a: Activity) {}
-            override fun onActivitySaveInstanceState(a: Activity, state: android.os.Bundle) {}
-            override fun onActivityDestroyed(a: Activity) {
-                if (a !== activity) return
-                cancelled.set(true)
-                if (cancellable) worker.interrupt()
-                activity.application.unregisterActivityLifecycleCallbacks(this)
-            }
-        }
+        worker = operation
         try {
-            dialog.show()
-            activity.application.registerActivityLifecycleCallbacks(lifecycle)
-            dialog.setOnDismissListener { activity.application.unregisterActivityLifecycleCallbacks(lifecycle) }
-            if (cancellable) dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                cancelled.set(true)
-                worker.interrupt()
-                status.text = "Cancelling… / 正在取消"
-                it.isEnabled = false
-            }
-            worker.start()
+            operation.start()
         } catch (e: Exception) {
-            busy.set(false)
-            activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
-            runCatching { dialog.dismiss() }
-            message(activity, "NDK setup failed", e.message ?: e.javaClass.simpleName)
+            worker = null
+            progress = null
+            canCancel = false
+            status = str(R.string.ndk_failed, e.javaClass.simpleName, e.message.orEmpty())
         }
     }
 }

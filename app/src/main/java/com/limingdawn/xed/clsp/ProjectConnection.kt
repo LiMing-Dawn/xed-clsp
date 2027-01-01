@@ -18,7 +18,7 @@ internal class ProjectConnection(
     private val store: NdkStore,
 ) : BaseLspConnectionProvider(instance) {
     private var delegate: BaseLspConnectionProvider? = null
-    private val root = File(instance.projectRoot.getAbsolutePath())
+    private val root = File(instance.projectEntry.snapshot.absolutePath)
     @Volatile private var configuredOutput: OutputStream? = null
     @Volatile private var observedInput: InputStream? = null
 
@@ -30,7 +30,7 @@ internal class ProjectConnection(
     override fun start() = synchronized(store) {
         if (configuredOutput != null && !isClosed) return
         if (configuredOutput != null) close()
-        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clsp 1.0.0] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
+        instance.addLog(LspLogEntry(MessageSource.Runtime, null, "[limingdawn-clsp ${BuildConfig.VERSION_NAME}] ${androidToolchain.launchMode} NDK: ${androidToolchain.prebuilt.path}; target=${androidToolchain.target}"))
         val selected = store.selected()
         check(selected != null && selected.root == androidToolchain.root &&
             selected.target == androidToolchain.target && selected.viaLinker == androidToolchain.viaLinker &&

@@ -2,8 +2,6 @@ package com.limingdawn.xed.clsp
 
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import com.rk.extension.ExtensionAPI
 import com.rk.extension.ExtensionContext
 import com.rk.file.BuiltinFileType
@@ -20,13 +18,17 @@ class Clsp(context: ExtensionContext) : ExtensionAPI(context) {
             File(context.appContext.cacheDir, "limingdawn-clsp").apply { mkdirs() }) { context.logInfo(it) }
     }
 
+    private var ndkSetup: NdkSetup? = null
+
+    @Synchronized private fun setup(): NdkSetup = ndkSetup ?: NdkSetup(context, store).also { ndkSetup = it }
+
     @Synchronized override fun onLoad() {
         if (clangdServer != null) return
         context.logInfo("[CLSP] onLoad: registering C/C++ language server")
         try {
         val extensions = (BuiltinFileType.C.extensions + BuiltinFileType.CPP.extensions)
             .map { it.lowercase() }.distinct()
-        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions) { store }
+        val server = ClangdServer(BuiltinFileType.CPP.icon, extensions, { store }, { setup() })
         LspRegistry.registerServer(server)
         clangdServer = server
         context.logInfo("[CLSP] onLoad: language server registered")
@@ -37,19 +39,20 @@ class Clsp(context: ExtensionContext) : ExtensionAPI(context) {
     }
 
     @Composable override fun SettingsContent() {
-        Button(onClick = { context.currentActivity?.let { NdkSetup.show(it, store) } }) {
-            Text("NDK toolchain")
-        }
+        setup().Content()
     }
 
     // Xed invokes onDispose for both upgrades and shutdown; only a true
     // uninstall may remove downloaded toolchains.
     override fun onUninstalled() {
+        ndkSetup?.dispose()
         store.clean(uninstallExtension = true)
     }
 
     @Synchronized override fun onDispose() {
         clangdServer?.let { LspRegistry.unregisterServer(it) }
         clangdServer = null
+        ndkSetup?.dispose()
+        ndkSetup = null
     }
 }

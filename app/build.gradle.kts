@@ -17,10 +17,13 @@ android {
         applicationId = "com.limingdawn.xed.clsp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -96,6 +99,7 @@ val downloadLatestJar = tasks.register("downloadLatestJar") {
 dependencies {
     compileOnly(files(sdkJar).builtBy(downloadLatestJar))
     compileOnly(libs.androidx.annotation)
+    compileOnly(libs.androidx.appcompat) // Host's composableDialog uses AppCompat AlertDialog.
     compileOnly(libs.lsp4j)
     compileOnly(libs.gson)
     // Xed already provides these exact runtime libraries. Never package a second copy.
